@@ -27,12 +27,17 @@
 *{box-sizing:border-box}
 html,body{margin:0;background:var(--bg);color:var(--ink)}
 body{font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP",sans-serif;font-size:16px;line-height:1.55;
-  padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
-header{position:sticky;top:0;z-index:5;background:var(--accent);color:var(--accent-ink);
+  padding:0}
+header{position:sticky;top:0;z-index:5;background:var(--accent);color:var(--accent-ink);padding-top:calc(10px + env(safe-area-inset-top)) !important;
   display:flex;align-items:center;gap:8px;padding:10px 16px}
 header h1{font-size:20px;margin:0;letter-spacing:.04em;flex:1}
 header button{background:transparent;color:inherit;border:1px solid currentColor;border-radius:999px;padding:5px 12px;font-size:14px}
-main{max-width:720px;margin:0 auto;padding:16px}
+main{max-width:720px;margin:0 auto;padding:16px 16px calc(84px + env(safe-area-inset-bottom))}
+#tabs{position:fixed;left:0;right:0;bottom:0;z-index:6;display:flex;background:var(--card);border-top:1px solid var(--line);
+  padding:6px 8px calc(6px + env(safe-area-inset-bottom))}
+#tabs button{flex:1;background:transparent;border:0;color:var(--sub);font-size:12px;padding:4px 0;display:flex;flex-direction:column;align-items:center;gap:2px}
+#tabs button svg{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#tabs button.on{color:var(--accent);font-weight:700}
 .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin:0 0 14px}
 h2{font-size:18px;margin:0 0 10px}
 h3{font-size:16px;margin:0 0 8px}
@@ -78,15 +83,25 @@ small.note{display:block;color:var(--sub);font-size:12px;margin-top:6px}
 .buy.skip{border-color:var(--line)}
 .buy.skip .l{color:var(--sub)}
 .buy + .buy{margin-top:8px}
+.res{border-radius:10px;padding:10px 12px;margin:0 0 10px;background:var(--ok-bg)}
+.res .t{font-size:13px;color:var(--sub);margin:0 0 4px}
+.res .r{margin:0;font-size:15px}
+.hit{display:inline-block;font-weight:800;border-radius:8px;padding:4px 10px;margin:0 0 6px}
+.hit.hit-hit{background:var(--ok);color:var(--card)}
+.hit.hit-miss{background:var(--warn-bg);color:var(--warn)}
+.hit.hit-skip{background:var(--chip);color:var(--sub)}
 </style>
 </head>
 <body>
 <header>
   <h1>Mos</h1>
-  <button id="nav-new" class="hidden">新規</button>
-  <button id="nav-hist" class="hidden">履歴</button>
 </header>
 <main id="app"></main>
+<nav id="tabs" class="hidden">
+  <button data-tab="pdf"><svg viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h4"/></svg>PDF読込</button>
+  <button data-tab="list"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>レース一覧</button>
+  <button data-tab="hist"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>履歴</button>
+</nav>
 
 <script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js"></script>
 <script>
@@ -199,6 +214,10 @@ const API = "https://maoseixjuavijzsegpty.supabase.co/functions/v1/mos-api";
 const PDFJS = "https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/";
 const app = document.getElementById("app");
 let KEY = "";
+let NAV = 0;           // 画面を切り替えるたびに増やす。古い応答は捨てる
+let TAB = "pdf";
+let HIST_CACHE = null; // 履歴は前回の内容をすぐ出してから更新する
+const MONTH_CACHE = {};
 try { KEY = localStorage.getItem("mosKey") || ""; } catch (_) {}
 
 // ---------- 小道具 ----------
@@ -248,8 +267,8 @@ function logout() {
 
 // ---------- 合言葉 ----------
 function viewLogin(err) {
-  document.getElementById("nav-new").classList.add("hidden");
-  document.getElementById("nav-hist").classList.add("hidden");
+  NAV++;
+  document.getElementById("tabs").classList.add("hidden");
   const inp = h("input", { type: "password", placeholder: "合言葉", autocomplete: "current-password" });
   const btn = h("button", { class: "btn" }, "はじめる");
   const go = async () => {
@@ -269,27 +288,26 @@ function viewLogin(err) {
 }
 
 // ---------- 新規 ----------
-function navOn() {
-  document.getElementById("nav-new").classList.remove("hidden");
-  document.getElementById("nav-hist").classList.remove("hidden");
+function setTab(t) {
+  if (t) TAB = t;
+  const bar = document.getElementById("tabs");
+  bar.classList.remove("hidden");
+  for (const b of bar.querySelectorAll("button")) b.classList.toggle("on", b.dataset.tab === TAB);
 }
+function navOn() { setTab(); }
 function viewHome() {
-  navOn();
+  NAV++;
+  setTab("pdf");
   const file = h("input", { type: "file", accept: "application/pdf,.pdf", class: "hidden" });
   file.addEventListener("change", () => { if (file.files[0]) readPdf(file.files[0]); });
-  const now = new Date();
   show(
     h("div", { class: "card" },
       h("h2", {}, "JRAの出馬表PDFから"),
       h("p", { class: "sub" }, "JRAの出馬表をSafariの「スクリーンショット」→「フルページ」→「PDFとして保存」で保存したものを選びます。オッズはPDFを保存した時点のものが入ります。"),
       h("button", { class: "btn", onclick: () => file.click() }, "PDFを選ぶ"), file),
     h("div", { class: "card" },
-      h("h2", {}, "スポナビから選ぶ"),
-      h("p", { class: "sub" }, "月の重賞一覧から選びます。出馬表とオッズはスポナビから取ります。"),
-      h("button", { class: "btn ghost", onclick: () => viewMonth(now.getFullYear(), now.getMonth() + 1) }, "重賞一覧を開く")),
-    h("div", { class: "card" },
       h("h3", {}, "使い方のメモ"),
-      h("p", { class: "sub" }, "採点には1レース1〜2分かかります（全馬の過去成績を集めるため）。オッズが入るまでは「荒れる判定なら」「堅い判定なら」の両方を出します。"),
+      h("p", { class: "sub" }, "採点には1レース1〜2分かかります（全馬の過去成績を集めるため）。オッズが入るまでは「荒れる判定なら」「堅い判定なら」の両方を出します。スポナビから選ぶときは下の「レース一覧」から。"),
       h("button", { class: "btn ghost", onclick: logout }, "合言葉を入れ直す"))
   );
 }
@@ -318,6 +336,7 @@ async function pdfItems(file) {
 }
 
 async function readPdf(file) {
+  const my = ++NAV;
   show(h("div", { class: "card" }, h("p", {}, h("span", { class: "spin" }), "PDFを読み取っています…")));
   let r;
   try {
@@ -325,9 +344,11 @@ async function readPdf(file) {
     if (items.length < 50) throw new Error("PDFに文字が入っていませんでした。画像だけのPDFは読めません。");
     r = parseJraItems(items, pageW);
   } catch (e) {
+    if (my !== NAV) return;
     show(h("div", { class: "card" }, msg("warn", e.message), h("button", { class: "btn", onclick: viewHome }, "戻る")));
     return;
   }
+  if (my !== NAV) return;
   viewPdfConfirm(r);
 }
 
@@ -363,10 +384,12 @@ function viewPdfConfirm(r) {
 }
 
 async function registerPdf(r, spoId) {
+  const my = ++NAV;
   show(h("div", { class: "card" }, h("p", {}, h("span", { class: "spin" }), "スポナビでレースを探して、出馬表を登録しています…")));
   let j;
   try { j = await api("register_pdf", { pdf: r, spo_id: spoId || undefined }); }
-  catch (e) { return show(h("div", { class: "card" }, msg("warn", e.message), h("button", { class: "btn", onclick: () => viewPdfConfirm(r) }, "戻る"))); }
+  catch (e) { if (my !== NAV) return; return show(h("div", { class: "card" }, msg("warn", e.message), h("button", { class: "btn", onclick: () => viewPdfConfirm(r) }, "戻る"))); }
+  if (my !== NAV) return;
   if (j.candidates) {
     return show(h("div", { class: "card" },
       h("h2", {}, "どのレースですか？"),
@@ -380,11 +403,18 @@ async function registerPdf(r, spoId) {
 
 // ---------- スポナビ ----------
 async function viewMonth(y, m) {
-  navOn();
-  show(h("div", { class: "card" }, h("p", {}, h("span", { class: "spin" }), y + "年" + m + "月の重賞を読み込んでいます…")));
-  let j;
-  try { j = await api("month", { year: y, month: m }); }
-  catch (e) { return show(h("div", { class: "card" }, msg("warn", e.message), h("button", { class: "btn", onclick: viewHome }, "戻る"))); }
+  const my = ++NAV;
+  setTab("list");
+  if (!y) { const d = new Date(); y = d.getFullYear(); m = d.getMonth() + 1; }
+  const ck = y + "-" + m;
+  let j = MONTH_CACHE[ck];
+  if (!j) {
+    show(h("div", { class: "card" }, h("p", {}, h("span", { class: "spin" }), y + "年" + m + "月の重賞を読み込んでいます…")));
+    try { j = await api("month", { year: y, month: m }); }
+    catch (e) { if (my !== NAV) return; return show(h("div", { class: "card" }, msg("warn", e.message), h("button", { class: "btn", onclick: viewHome }, "戻る"))); }
+    if (my !== NAV) return;
+    if (!j.error) MONTH_CACHE[ck] = j;
+  }
   const prev = m === 1 ? [y - 1, 12] : [y, m - 1];
   const next = m === 12 ? [y + 1, 1] : [y, m + 1];
   let showAll = false;
@@ -416,10 +446,12 @@ async function viewMonth(y, m) {
 }
 
 async function registerSpo(spoId) {
+  const my = ++NAV;
   show(h("div", { class: "card" }, h("p", {}, h("span", { class: "spin" }), "スポナビから出馬表とオッズを取っています…")));
   let j;
   try { j = await api("register_spo", { spo_id: spoId }); }
-  catch (e) { return show(h("div", { class: "card" }, msg("warn", e.message), h("button", { class: "btn", onclick: viewHome }, "戻る"))); }
+  catch (e) { if (my !== NAV) return; return show(h("div", { class: "card" }, msg("warn", e.message), h("button", { class: "btn", onclick: viewHome }, "戻る"))); }
+  if (my !== NAV) return;
   afterRegister(j);
 }
 
@@ -449,6 +481,7 @@ function afterRegister(j) {
 }
 
 async function runSteps(raceId, title, notes = []) {
+  const my = ++NAV;
   const log = h("ul", { class: "steps" });
   const head = h("p", {}, h("span", { class: "spin" }), "集計しています…");
   show(h("div", { class: "card" }, h("h2", {}, title || raceId), notes.map((n) => msg("warn", n)), head, log,
@@ -456,8 +489,10 @@ async function runSteps(raceId, title, notes = []) {
   let last = "";
   for (let i = 0; i < 150; i++) {
     let j;
+    if (my !== NAV) return;
     try { j = await api("step", { race_id: raceId }); }
     catch (e) { await sleep(5000); continue; }
+    if (my !== NAV) return;
     if (j.error) { head.replaceChildren(msg("warn", j.error)); return; }
     const t = stepText(j.status);
     if (t !== last) { log.append(h("li", {}, t)); last = t; }
@@ -505,11 +540,13 @@ function segCard(title, seg, on) {
 }
 
 async function viewResult(raceId, notes = [], flash) {
-  navOn();
+  const my = ++NAV;
+  setTab();
   show(h("div", { class: "card" }, h("p", {}, h("span", { class: "spin" }), "採点を読み込んでいます…")));
   let j;
   try { j = await api("pick", { race_id: raceId }); }
-  catch (e) { return show(h("div", { class: "card" }, msg("warn", e.message), h("button", { class: "btn", onclick: () => viewResult(raceId) }, "もう一度"))); }
+  catch (e) { if (my !== NAV) return; return show(h("div", { class: "card" }, msg("warn", e.message), h("button", { class: "btn", onclick: () => viewResult(raceId) }, "もう一度"))); }
+  if (my !== NAV) return;
   if (j.error) return show(h("div", { class: "card" }, msg("warn", j.error), h("button", { class: "btn", onclick: viewHome }, "戻る")));
   const p = j.pick || {}, ck = j.check || {}, tb = j.table || [];
   const hantei = p["オッズからの判定"] || "";
@@ -538,7 +575,8 @@ async function viewResult(raceId, notes = [], flash) {
 
   const babaSel = h("select", {}, ["良", "稍重", "重", "不良"].map((b) => h("option", { value: b, selected: ck["馬場"] === b }, b)));
   const scrInp = h("input", { inputmode: "numeric", placeholder: "取消の馬番（例：3,16）" });
-  const busy = async (fn) => { try { await fn(); } catch (e) { alert(e.message); } };
+  const busy = async (fn) => { const n = NAV; try { await fn(); } catch (e) { if (n === NAV) alert(e.message); } };
+  const alive = () => my === NAV;
 
   show(
     flash ? msg("ok", flash) : null,
@@ -549,7 +587,10 @@ async function viewResult(raceId, notes = [], flash) {
       buyBoxes,
       h("p", { class: "sub" }, "判定：" + (hantei || "—")),
       oddsLine ? h("p", { class: "sub" }, oddsLine) : null,
-      p["結果(確定後)"] ? msg("ok", "結果：" + p["結果(確定後)"]) : null,
+      p["結果(確定後)"] ? h("div", { class: "res" },
+        h("p", { class: "t" }, "結果"),
+        j.hit ? h("div", {}, h("span", { class: "hit hit-" + j.hit.kind }, j.hit.label), h("small", { class: "note", style: "margin:0 0 6px" }, "（" + j.hit.basis + "で判定）")) : null,
+        p["結果(確定後)"].split("／").map((x) => h("p", { class: "r" }, x))) : null,
       warns.map((w) => msg("warn", w))),
     h("div", { class: "card" },
       h("h2", {}, "買い目"),
@@ -569,29 +610,29 @@ async function viewResult(raceId, notes = [], flash) {
       h("button", { class: "btn", onclick: () => busy(async () => {
         const r = await api("odds_spo", { race_id: raceId });
         if (r.error) throw new Error(r.error);
-        viewResult(raceId, [], "スポナビのオッズにしました（" + (r.updated || "").replace("T", " ").slice(0, 16) + " 時点）");
+        if (alive()) viewResult(raceId, [], "スポナビのオッズにしました（" + (r.updated || "").replace("T", " ").slice(0, 16) + " 時点）");
       }) }, "スポナビの最新オッズにする"),
       h("div", { class: "row" }, babaSel, h("button", { class: "btn ghost", onclick: () => busy(async () => {
         const r = await api("update", { race_id: raceId, baba: babaSel.value });
         if (r.error) throw new Error(r.error);
-        viewResult(raceId, [], "馬場を「" + babaSel.value + "」にしました");
+        if (alive()) viewResult(raceId, [], "馬場を「" + babaSel.value + "」にしました");
       }) }, "馬場を反映")),
       h("div", { class: "row" }, scrInp, h("button", { class: "btn ghost", onclick: () => busy(async () => {
         const nums = scrInp.value.split(/[^\d]+/).filter(Boolean).map(Number);
         if (!nums.length) return;
         const r = await api("update", { race_id: raceId, scratch: nums });
         if (r.error) throw new Error(r.error);
-        viewResult(raceId, [], "取消（" + nums.join("、") + "番）を入れました");
+        if (alive()) viewResult(raceId, [], "取消（" + nums.join("、") + "番）を入れました");
       }) }, "取消を反映")),
       h("button", { class: "btn ghost", onclick: () => busy(async () => {
         await api("save", { race_id: raceId, label: "アプリ " + new Date().toLocaleString("ja-JP") });
-        viewResult(raceId, [], "今の内容を記録しました");
+        if (alive()) viewResult(raceId, [], "今の内容を記録しました");
       }) }, "今の内容を記録する"),
       h("button", { class: "btn ghost", onclick: () => busy(async () => {
         if (!confirm("レース後の結果を取り込みます。よろしいですか？")) return;
         const r = await api("add_result", { race_id: raceId });
         if (r.error) throw new Error(r.error);
-        runSteps(raceId, p["レース"]);
+        if (alive()) runSteps(raceId, p["レース"]);
       }) }, "レース後：結果を取り込む"),
       h("small", { class: "note" }, "オッズ・馬場・取消の更新はレース前だけ。結果を取り込んだ後は変えられません。"))
   );
@@ -599,19 +640,34 @@ async function viewResult(raceId, notes = [], flash) {
 
 // ---------- 履歴 ----------
 async function viewHistory() {
-  navOn();
-  show(h("div", { class: "card" }, h("p", {}, h("span", { class: "spin" }), "履歴を読み込んでいます…")));
+  const my = ++NAV;
+  setTab("hist");
+  const render = (races, updating) => {
+    const items = (races || []).map((r) => h("button", { onclick: () => (r.stage >= 4 ? viewResult(r.race_id) : runSteps(r.race_id, r.title)) },
+      r.hit ? h("span", { class: "hit hit-" + r.hit.kind, style: "font-size:12px;padding:1px 8px;margin-right:6px" }, r.hit.kind === "hit" ? "的中" : r.hit.kind === "miss" ? "不的中" : "見送り") : null,
+      (r.date || "") + "　" + (r.title || r.race_id),
+      h("small", { class: "note" }, (r.mode === "result" ? "結果取り込み済み" : "レース前") + (r.stage < 4 ? "・集計の途中" : "") + (r.saved ? "　記録：" + r.saved : "") + (r.hit ? "　" + r.hit.label : ""))));
+    show(h("div", { class: "card" }, h("h2", {}, "履歴"),
+      updating ? h("p", { class: "sub" }, h("span", { class: "spin" }), "最新に更新しています…") : null,
+      h("div", { class: "list" }, items.length ? items : h("p", { class: "sub" }, updating ? "" : "まだありません。"))));
+  };
+  render(HIST_CACHE, true);
   let j;
   try { j = await api("history"); }
-  catch (e) { return show(h("div", { class: "card" }, msg("warn", e.message))); }
-  const items = (j.races || []).map((r) => h("button", { onclick: () => (r.stage >= 4 ? viewResult(r.race_id) : runSteps(r.race_id, r.title)) },
-    (r.date || "") + "　" + (r.title || r.race_id),
-    h("small", { class: "note" }, (r.mode === "result" ? "結果取り込み済み" : "レース前") + (r.stage < 4 ? "・集計の途中" : "") + (r.saved ? "　記録：" + r.saved : ""))));
-  show(h("div", { class: "card" }, h("h2", {}, "履歴"), h("div", { class: "list" }, items.length ? items : h("p", { class: "sub" }, "まだありません。"))));
+  catch (e) { if (my !== NAV) return; return show(h("div", { class: "card" }, msg("warn", e.message))); }
+  if (my !== NAV) return;
+  HIST_CACHE = j.races || [];
+  render(HIST_CACHE, false);
 }
 
-document.getElementById("nav-new").addEventListener("click", viewHome);
-document.getElementById("nav-hist").addEventListener("click", viewHistory);
+for (const b of document.querySelectorAll("#tabs button")) {
+  b.addEventListener("click", () => {
+    const t = b.dataset.tab;
+    if (t === "pdf") viewHome();
+    else if (t === "list") viewMonth();
+    else viewHistory();
+  });
+}
 if (KEY) viewHome(); else viewLogin();
 </script>
 </body>
