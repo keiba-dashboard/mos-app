@@ -72,6 +72,12 @@ tr.scr td{color:var(--sub);text-decoration:line-through}
 .seg.on{border-left-color:var(--gold)}
 small.note{display:block;color:var(--sub);font-size:12px;margin-top:6px}
 .hidden{display:none}
+.buy{border:2px solid var(--gold);border-radius:12px;padding:12px 14px;margin:6px 0 10px}
+.buy .t{font-size:13px;color:var(--sub);margin:0 0 4px}
+.buy .l{font-size:20px;font-weight:800;margin:0}
+.buy.skip{border-color:var(--line)}
+.buy.skip .l{color:var(--sub)}
+.buy + .buy{margin-top:8px}
 </style>
 </head>
 <body>
@@ -96,18 +102,12 @@ function parseJraItems(items, pageW) {
   // レース情報
   const dm = /(\d{4})年(\d{1,2})月(\d{1,2})日/.exec(all);
   const km = /(\d+)回(札幌|函館|福島|新潟|東京|中山|中京|京都|阪神|小倉)(\d+)日/.exec(all.replace(/\s/g, ""));
-  let name = "";
-  const kItem = it.find((o) => /\d+回(札幌|函館|福島|新潟|東京|中山|中京|京都|阪神|小倉)\d+日/.test(o.str));
-  if (kItem) {
-    const cand = it
-      .filter((o) => o.top > kItem.top + 5 * s && o.top < kItem.top + 60 * s && !/^第\d+回$/.test(o.str) && !/\d/.test(o.str))
-      .sort((a, b) => b.size - a.size);
-    if (cand[0]) name = cand[0].str;
-  }
-  if (!name) {
-    const big = it.filter((o) => o.top < 400 * s && !/[\d>〉]/.test(o.str)).sort((a, b) => b.size - a.size)[0];
-    if (big) name = big.str;
-  }
+  // レース名：出走表より上で、いちばん大きい字（記号だけのもの・「出馬表」などは除く）
+  const firstHorse = it.filter((o) => /^(牡|牝|せん|セ)\d+\//.test(o.str)).reduce((m, o) => Math.min(m, o.top), Infinity);
+  const nameCand = it
+    .filter((o) => o.top < firstHorse && /[\u3040-\u30ff\u4e00-\u9fffA-Za-z]{2,}/.test(o.str) && !/^(出馬表|GⅠ|GⅡ|GⅢ|第\d+回)/.test(o.str) && !/[>〉]/.test(o.str))
+    .sort((a, b) => b.size - a.size || a.top - b.top);
+  const name = nameCand[0] ? nameCand[0].str : "";
 
   // 各馬：性齢（牡5/鹿 など）を目印に1頭ずつ切り出す
   const anchors = it.filter((o) => /^(牡|牝|せん|セ)\d+\//.test(o.str)).sort((a, b) => a.top - b.top);
@@ -166,6 +166,21 @@ function parseJraItems(items, pageW) {
       scratch,
     });
   });
+  // 馬番が読めなかった馬（取消の馬は馬番が薄い字などで読めないことがある）を補う。
+  // 出馬表は馬番順に並んでいるので、前後の馬番か、抜けている番号から決める。
+  const n = rows.length;
+  rows.forEach((r, i) => {
+    if (r.num != null) return;
+    if (rows.every((x, k) => x.num == null || x.num === k + 1)) { r.num = i + 1; r.num_guess = true; return; }
+    const prev = rows.slice(0, i).reverse().find((x) => x.num != null);
+    const next = rows.slice(i + 1).find((x) => x.num != null);
+    if (prev && next && next.num - prev.num === 2) { r.num = prev.num + 1; r.num_guess = true; }
+  });
+  const known = new Set(rows.filter((x) => x.num != null).map((x) => x.num));
+  const missing = [];
+  for (let k = 1; k <= n; k++) if (!known.has(k)) missing.push(k);
+  const holes = rows.filter((x) => x.num == null);
+  if (holes.length && holes.length === missing.length) holes.forEach((x, k) => { x.num = missing[k]; x.num_guess = true; });
   const oddsLabel = /最終オッズ/.test(all) ? "JRA最終オッズ" : "PDF保存時点のオッズ";
   return {
     date: dm ? `${dm[1]}年${dm[2]}月${dm[3]}日` : "",
@@ -321,7 +336,7 @@ function viewPdfConfirm(r) {
   const noOdds = r.entries.filter((e) => !e.scratch && e.odds == null);
   const rows = r.entries.map((e) =>
     h("tr", { class: e.scratch ? "scr" : "" },
-      h("td", {}, e.num ?? "?"), h("td", { class: "l" }, e.name || "?"),
+      h("td", {}, e.num != null ? e.num + (e.num_guess ? "*" : "") : "?"), h("td", { class: "l" }, e.name || "?"),
       h("td", {}, (e.sex || "") + (e.age ?? "")), h("td", {}, e.kinryo != null ? Number(e.kinryo).toFixed(1) : "?"),
       h("td", { class: "l" }, e.jockey || "?"), h("td", {}, e.scratch ? "取消" : fmtOdds(e.odds))));
   const ok = r.date && r.kaisai && r.entries.length >= 2 && bad.length === 0;
@@ -335,6 +350,7 @@ function viewPdfConfirm(r) {
         h("dt", {}, "頭数"), h("dd", {}, r.entries.length + "頭"),
         h("dt", {}, "オッズ"), h("dd", {}, r.odds_label)),
       bad.length ? msg("warn", "馬番か馬名が読めなかった馬がいます。PDFを保存し直してください。") : null,
+      r.entries.some((e) => e.num_guess) ? msg("ok", "＊の馬番は読めなかったため、前後の並びから補いました（取消の馬によくあります）。") : null,
       noOdds.length ? msg("warn", "オッズが読めなかった馬：" + noOdds.map((e) => e.num).join("、") + "番。採点はできますが、荒れる／堅いの判定は後でスポナビのオッズに替えてください。") : null,
       !r.date || !r.kaisai ? msg("warn", "日付か開催が読めませんでした。JRAの出馬表のページか確かめてください。") : null),
     h("div", { class: "card" },
@@ -456,6 +472,23 @@ async function runSteps(raceId, title, notes = []) {
 // ---------- 結果 ----------
 function axisNum(seg) { const m = /^(\d+)/.exec((seg && seg["軸馬"]) || ""); return m ? Number(m[1]) : null; }
 
+// 買い目の枠：買うなら「単勝 ○番」「3連複 …」、買わないなら「見送り（理由）」
+function buyBox(title, seg, withSanren) {
+  if (!seg) return null;
+  const buy = /^該当/.test(seg["買う条件"] || "");
+  if (!buy) {
+    const why = (/（(.*)）/.exec(seg["買う条件"] || "") || [])[1];
+    return h("div", { class: "buy skip" }, h("p", { class: "t" }, title), h("p", { class: "l" }, "見送り" + (why ? "（" + why + "）" : "")));
+  }
+  return h("div", { class: "buy" }, h("p", { class: "t" }, title),
+    seg["単勝"] != null ? h("p", { class: "l" }, "単勝 " + seg["単勝"] + "番") : null,
+    withSanren && seg["3連複10点"] ? h("p", { class: "l" }, "3連複 " + seg["3連複10点"] + "（10点）") : null);
+}
+function fmtTime(t) {
+  const m = /(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(t || "");
+  return m ? Number(m[2]) + "/" + Number(m[3]) + " " + m[4] + ":" + m[5] + " 時点" : (t || "");
+}
+
 function segCard(title, seg, on) {
   if (!seg) return null;
   const buy = /^該当/.test(seg["買う条件"] || "");
@@ -490,7 +523,11 @@ async function viewResult(raceId, notes = [], flash) {
   if (ck["過去に記録のない騎手"] && ck["過去に記録のない騎手"] !== "なし") warns.push("過去に記録のない騎手：" + ck["過去に記録のない騎手"]);
   if (ck["戦績が取れていない馬"] && ck["戦績が取れていない馬"] !== "なし") warns.push("過去成績が取れていない馬：" + ck["戦績が取れていない馬"]);
   if (ck["戦績の取得失敗"] > 0) warns.push("取れなかったページが" + ck["戦績の取得失敗"] + "件あります");
-  if (ck["枠なし"] > 0) warns.push("枠が入っていない馬が" + ck["枠なし"] + "頭います（枠順の発表前？）");
+  if (ck["枠なし"] > 0) warns.push("枠順の発表前のため暫定です（枠が入っていない馬が" + ck["枠なし"] + "頭。枠に関わる項目は0点で計算）。枠順が出たら登録し直してください。");
+  const oddsLine = ck["オッズの出どころ"] ? "オッズ：" + ck["オッズの出どころ"] + (ck["オッズの時点"] ? "（" + fmtTime(ck["オッズの時点"]) + "）" : "") : "";
+  const buyBoxes = isAre ? buyBox("買い目（" + hantei.replace(/（.*$/, "") + "）", p["荒れる判定の場合"], true)
+    : isKata ? buyBox("買い目（堅い）", p["堅い判定の場合"], false)
+    : [buyBox("荒れる判定なら", p["荒れる判定の場合"], true), buyBox("堅い判定なら", p["堅い判定の場合"], false)];
 
   const rows = tb.map((r) => h("tr", { class: r.num === axNow ? "axis" : "" },
     h("td", {}, r.num), h("td", { class: "l" }, r.name),
@@ -508,8 +545,10 @@ async function viewResult(raceId, notes = [], flash) {
     notes.map((n) => msg("warn", n)),
     h("div", { class: "card" },
       h("p", { class: "sub" }, p["レース"] || raceId),
-      h("p", { class: "big" }, p["結論"] || "—"),
+      h("p", { class: "big" }, (p["結論"] || "—").split("。")[0]),
+      buyBoxes,
       h("p", { class: "sub" }, "判定：" + (hantei || "—")),
+      oddsLine ? h("p", { class: "sub" }, oddsLine) : null,
       p["結果(確定後)"] ? msg("ok", "結果：" + p["結果(確定後)"]) : null,
       warns.map((w) => msg("warn", w))),
     h("div", { class: "card" },
