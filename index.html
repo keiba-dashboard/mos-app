@@ -1,63 +1,674 @@
 <!doctype html>
 <html lang="ja">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>地方競馬 全レースの予想と結果</title>
-<meta name="description" content="地方競馬の全レースの予想を発走前に公開し、結果と回収率を毎日自動で記録。">
-<link rel="canonical" href="https://keiba-dashboard.github.io/keiba-dashboard/">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Mos">
+<meta name="theme-color" content="#1f3a2e">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="icon" href="icon.png">
+<title>Mos</title>
 <style>
-  :root { --s-bg:#f6f4ee; --s-surface:#ffffff; --s-ink:#1b1d22; --s-ink2:#5b5a52; --s-faint:#8b8a80; --s-border:#ddd8cb; }
-  @media (prefers-color-scheme: dark) { :root { --s-bg:#10141a; --s-surface:#171c24; --s-ink:#f2efe6; --s-ink2:#a7a99e; --s-faint:#767a84; --s-border:#4a5362; } }
-  html, body { margin: 0; background: var(--s-bg); color: var(--s-ink); font-family: "Libre Franklin", -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif; }
-  .site { max-width: 880px; margin: 0 auto; padding: 28px 16px 4px; }
-  .site .eyebrow { font-size: 12px; letter-spacing: 0.14em; color: var(--s-faint); font-weight: 600; margin: 0 0 6px; }
-  .site h1 { font-size: 24px; line-height: 1.35; margin: 0 0 10px; font-weight: 800; }
-  .site .lead { font-size: 14px; line-height: 1.75; color: var(--s-ink2); margin: 0 0 14px; }
-  .howto { border: 1px solid var(--s-border); border-radius: 10px; background: var(--s-surface); padding: 12px 14px; margin: 0 0 12px; }
-  .howto-h { font-size: 11.5px; letter-spacing: 0.08em; color: var(--s-faint); font-weight: 700; margin: 0 0 6px; }
-  .howto ul { list-style: none; padding: 0; margin: 0 0 12px; display: flex; flex-wrap: wrap; gap: 6px 14px; }
-  .howto ul:last-child { margin-bottom: 0; }
-  .bets li { font-size: 13.5px; color: var(--s-ink2); }
-  .bets li b { color: var(--s-ink); margin-left: 5px; font-weight: 700; }
-  .ranks li { font-size: 13.5px; color: var(--s-ink2); display: inline-flex; align-items: center; gap: 6px; font-weight: 700; }
-  .rk { font-style: normal; display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; border-radius: 5px; font-family: "Big Shoulders Display", sans-serif; font-weight: 800; font-size: 14px; color: #10141a; }
-  .rk.a { background: #f2a93b; } .rk.b { background: #8ea1c9; } .rk.c { background: #767a84; }
-  .tracks { font-size: 12px; line-height: 1.8; color: var(--s-faint); margin: 0; }
-  #chkj-board { border-top: 1px solid var(--s-border); margin-top: 18px; }
-  #chkj-board .board-header .brand { display: none; }
-  #chkj-board .wrap { padding-top: 16px; }
-  .site-links { max-width: 880px; margin: 0 auto; padding: 4px 16px 40px; display: flex; flex-wrap: wrap; gap: 8px 18px; font-size: 13px; }
-  .site-links a { color: var(--s-faint); text-decoration: none; }
+:root{
+  --bg:#f3f1ec; --card:#ffffff; --ink:#1c1f1d; --sub:#5f665f; --line:#dedad1;
+  --accent:#1f3a2e; --accent-ink:#ffffff; --gold:#b7791f; --warn:#9a3412; --warn-bg:#fdf0e6;
+  --ok:#166534; --ok-bg:#e8f5ec; --hl:#fff6dc; --chip:#ece8df;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --bg:#121513; --card:#1b1f1c; --ink:#e9ece9; --sub:#a1a9a2; --line:#2f3530;
+    --accent:#8fc4a5; --accent-ink:#0f1a14; --gold:#e3b25b; --warn:#f3a06b; --warn-bg:#2c1f16;
+    --ok:#86d3a0; --ok-bg:#16261c; --hl:#2a2617; --chip:#262b27;
+  }
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink)}
+body{font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP",sans-serif;font-size:16px;line-height:1.55;
+  padding:0}
+header{position:sticky;top:0;z-index:5;background:var(--accent);color:var(--accent-ink);padding-top:calc(10px + env(safe-area-inset-top)) !important;
+  display:flex;align-items:center;gap:8px;padding:10px 16px}
+header h1{font-size:20px;margin:0;letter-spacing:.04em;flex:1}
+header button{background:transparent;color:inherit;border:1px solid currentColor;border-radius:999px;padding:5px 12px;font-size:14px}
+main{max-width:720px;margin:0 auto;padding:16px 16px calc(84px + env(safe-area-inset-bottom))}
+#tabs{position:fixed;left:0;right:0;bottom:0;z-index:6;display:flex;background:var(--card);border-top:1px solid var(--line);
+  padding:6px 8px calc(6px + env(safe-area-inset-bottom))}
+#tabs button{flex:1;background:transparent;border:0;color:var(--sub);font-size:12px;padding:4px 0;display:flex;flex-direction:column;align-items:center;gap:2px}
+#tabs button svg{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#tabs button.on{color:var(--accent);font-weight:700}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin:0 0 14px}
+h2{font-size:18px;margin:0 0 10px}
+h3{font-size:16px;margin:0 0 8px}
+p{margin:0 0 10px}
+.sub{color:var(--sub);font-size:14px}
+.btn{display:block;width:100%;border:0;border-radius:12px;padding:14px;font-size:16px;font-weight:600;
+  background:var(--accent);color:var(--accent-ink);margin:8px 0}
+.btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+.btn:disabled{opacity:.5}
+.row{display:flex;gap:8px;align-items:center}
+.row > *{flex:1}
+.row > .arrow{flex:0 0 64px}
+input,select{width:100%;font-size:16px;padding:12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+.chip{display:inline-block;font-size:12px;padding:2px 8px;border-radius:999px;background:var(--chip);margin-right:6px}
+.g1{background:#7a1f1f;color:#fff}.g2{background:#1f4f7a;color:#fff}.g3{background:#2f6b3a;color:#fff}
+.list button{display:block;width:100%;text-align:left;background:var(--card);color:var(--ink);border:1px solid var(--line);
+  border-radius:12px;padding:12px;margin:0 0 8px;font-size:15px}
+.list .day{font-weight:700;margin:14px 0 6px}
+.msg{border-radius:10px;padding:10px 12px;margin:0 0 10px;font-size:14px}
+.msg.warn{background:var(--warn-bg);color:var(--warn)}
+.msg.ok{background:var(--ok-bg);color:var(--ok)}
+.big{font-size:22px;font-weight:800;line-height:1.35}
+.kv{display:grid;grid-template-columns:5.5em 1fr;gap:4px 10px;font-size:15px}
+.kv dt{color:var(--sub)} .kv dd{margin:0}
+.tablewrap{overflow-x:auto;-webkit-overflow-scrolling:touch;margin:0 -16px;padding:0 16px}
+table{border-collapse:collapse;width:100%;font-size:14px;white-space:nowrap}
+th,td{border-bottom:1px solid var(--line);padding:7px 6px;text-align:right}
+th{color:var(--sub);font-weight:600;font-size:12px;position:sticky;top:0;background:var(--card)}
+td.l,th.l{text-align:left}
+tr.axis td{background:var(--hl);font-weight:700}
+tr.scr td{color:var(--sub);text-decoration:line-through}
+.spin{display:inline-block;width:18px;height:18px;border:3px solid var(--line);border-top-color:var(--accent);border-radius:50%;
+  animation:sp 1s linear infinite;vertical-align:-3px;margin-right:8px}
+@keyframes sp{to{transform:rotate(360deg)}}
+.steps{font-size:14px;color:var(--sub);margin:8px 0 0;padding-left:18px}
+.seg{border-left:4px solid var(--line);padding-left:12px;margin:12px 0}
+.seg.on{border-left-color:var(--gold)}
+small.note{display:block;color:var(--sub);font-size:12px;margin-top:6px}
+.hidden{display:none}
+.buy{border:2px solid var(--gold);border-radius:12px;padding:12px 14px;margin:6px 0 10px}
+.buy .t{font-size:13px;color:var(--sub);margin:0 0 4px}
+.buy .l{font-size:20px;font-weight:800;margin:0}
+.buy.skip{border-color:var(--line)}
+.buy.skip .l{color:var(--sub)}
+.buy + .buy{margin-top:8px}
+.res{border-radius:10px;padding:10px 12px;margin:0 0 10px;background:var(--ok-bg)}
+.res .t{font-size:13px;color:var(--sub);margin:0 0 4px}
+.res .r{margin:0;font-size:15px}
+.hit{display:inline-block;font-weight:800;border-radius:8px;padding:4px 10px;margin:0 0 6px}
+.hit.hit-hit{background:var(--ok);color:var(--card)}
+.hit.hit-miss{background:var(--warn-bg);color:var(--warn)}
+.hit.hit-skip{background:var(--chip);color:var(--sub)}
 </style>
 </head>
 <body>
-  <header class="site">
-    <p class="eyebrow">地方競馬OS</p>
-    <h1>地方競馬 全レースの予想と結果</h1>
-    <p class="lead">地方競馬の全レースの予想を発走前に公開し、結果と回収率を毎日自動で記録。</p>
-    <div class="howto">
-      <p class="howto-h">買い方（1点100円）</p>
-      <ul class="bets">
-        <li><span>単勝</span><b>◎</b></li>
-        <li><span>複勝</span><b>◎</b></li>
-        <li><span>ワイド</span><b>◎-○</b></li>
-        <li><span>3連複</span><b>◎-○-▲</b></li>
-      </ul>
-      <p class="howto-h">自信度</p>
-      <ul class="ranks">
-        <li><i class="rk a">A</i>高め</li>
-        <li><i class="rk b">B</i>普通</li>
-        <li><i class="rk c">C</i>低め（複勝のみ）</li>
-      </ul>
-    </div>
-    <p class="tracks">門別競馬・盛岡競馬・水沢競馬・浦和競馬・船橋競馬・大井競馬・川崎競馬・金沢競馬・笠松競馬・名古屋競馬・園田競馬・姫路競馬・高知競馬・佐賀競馬（帯広は対象外）</p>
-  </header>
+<header>
+  <h1>Mos</h1>
+</header>
+<main id="app"></main>
+<nav id="tabs" class="hidden">
+  <button data-tab="pdf"><svg viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h4"/></svg>PDF読込</button>
+  <button data-tab="list"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>レース一覧</button>
+  <button data-tab="hist"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>履歴</button>
+</nav>
 
-  <div id="chkj-board"><p style="padding:40px 16px;text-align:center;color:var(--s-faint);">読み込み中…</p></div>
+<script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js"></script>
+<script>
+// JRA出馬表PDF（Safariのフルページ保存）を読み取る。
+// items: [{str, x, top, size}]（top は上からの位置）、pageW: ページの幅
+function parseJraItems(items, pageW) {
+  const s = pageW / 1280; // 試作時のPDFの幅を基準にした倍率
+  const it = items
+    .map((o) => ({ str: String(o.str || "").trim(), x: o.x, top: o.top, size: o.size }))
+    .filter((o) => o.str !== "");
+  const all = it.map((o) => o.str).join(" ");
 
-  <footer class="site-links"><a href="about.html">運営者情報</a><a href="contact.html">お問い合わせ</a><a href="privacy.html">プライバシーポリシー</a></footer>
+  // レース情報
+  const dm = /(\d{4})年(\d{1,2})月(\d{1,2})日/.exec(all);
+  const km = /(\d+)回(札幌|函館|福島|新潟|東京|中山|中京|京都|阪神|小倉)(\d+)日/.exec(all.replace(/\s/g, ""));
+  // レース名：出走表より上で、いちばん大きい字（記号だけのもの・「出馬表」などは除く）
+  const firstHorse = it.filter((o) => /^(牡|牝|せん|セ)\d+\//.test(o.str)).reduce((m, o) => Math.min(m, o.top), Infinity);
+  const nameCand = it
+    .filter((o) => o.top < firstHorse && /[\u3040-\u30ff\u4e00-\u9fffA-Za-z]{2,}/.test(o.str) && !/^(出馬表|GⅠ|GⅡ|GⅢ|第\d+回)/.test(o.str) && !/[>〉]/.test(o.str))
+    .sort((a, b) => b.size - a.size || a.top - b.top);
+  const name = nameCand[0] ? nameCand[0].str : "";
 
-  <script src="https://maoseixjuavijzsegpty.supabase.co/functions/v1/chihou-keiba-jidouka-board-app"></script>
+  // 各馬：性齢（牡5/鹿 など）を目印に1頭ずつ切り出す
+  const anchors = it.filter((o) => /^(牡|牝|せん|セ)\d+\//.test(o.str)).sort((a, b) => a.top - b.top);
+  const rows = [];
+  anchors.forEach((an, i) => {
+    const t0 = an.top - 70 * s;
+    const t1 = i + 1 < anchors.length ? anchors[i + 1].top - 70 * s : an.top + 200 * s;
+    const blk = it.filter((o) => o.top >= t0 && o.top < t1);
+    const left = blk.filter((o) => o.x < an.x - 20 * s);
+    // 馬名：目印より左で、いちばん大きい字（数字や記号を含まないもの）
+    const nameItem = left
+      .filter((o) => !/[\d()（）kg\/]/.test(o.str) && o.str.length >= 2)
+      .sort((a, b) => b.size - a.size || a.top - b.top)[0];
+    // 馬番：馬名より左の整数
+    const numItem = blk
+      .filter((o) => /^\d{1,2}$/.test(o.str) && nameItem && o.x < nameItem.x - 5 * s)
+      .sort((a, b) => Math.abs(a.top - an.top) - Math.abs(b.top - an.top))[0];
+    const oddsItem = blk.find((o) => /^\d+\.\d$/.test(o.str) && nameItem && o.x > nameItem.x && o.x < an.x && Math.abs(o.top - nameItem.top) < 25 * s);
+    // 人気：「(2」「番人気」「)」のように分かれていることがある
+    const popWord = blk.find((o) => /番人気/.test(o.str) && o.x < an.x);
+    let pop = null;
+    if (popWord) {
+      const m1 = /\((\d+)番人気/.exec(popWord.str);
+      if (m1) pop = Number(m1[1]);
+      else {
+        const pre = blk.filter((o) => Math.abs(o.top - popWord.top) < 3 * s && o.x < popWord.x && /\(\d+$/.test(o.str)).sort((a, b) => b.x - a.x)[0];
+        if (pre) pop = Number(/(\d+)$/.exec(pre.str)[1]);
+      }
+    }
+    // 前走欄の左端（ここより右は前走の情報）
+    const pastX = Math.min(...blk.filter((o) => /^\d{4}年\d{1,2}月\d{1,2}日$/.test(o.str) && o.x > an.x).map((o) => o.x), an.x + 70 * s);
+    // 斤量・騎手：目印の下、同じ列
+    const col = blk.filter((o) => Math.abs(o.x - an.x) < 40 * s && o.top > an.top + 3 * s);
+    const kin = col.filter((o) => /^\d{2}\.\d$/.test(o.str)).sort((a, b) => a.top - b.top)[0];
+    let jockey = "";
+    if (kin) {
+      const below = blk
+        .filter((o) => o.top > kin.top + 5 * s && o.x > an.x - 45 * s && o.x < pastX - 3 * s && !/^[\dA-Z,]+$/.test(o.str) && !/^(kg|[IL,E]+|良|稍重|重|不良)$/.test(o.str))
+        .sort((a, b) => a.top - b.top);
+      if (below[0]) {
+        const t = below[0].top;
+        jockey = below.filter((o) => Math.abs(o.top - t) < 3 * s).sort((a, b) => a.x - b.x).map((o) => o.str).join(" ");
+      }
+    }
+    const scratch = blk.some((o) => /取消|除外/.test(o.str) && o.x < an.x);
+    const sa = /^(牡|牝|せん|セ)(\d+)\//.exec(an.str);
+    rows.push({
+      num: numItem ? Number(numItem.str) : null,
+      name: nameItem ? nameItem.str : "",
+      sex: sa ? (sa[1] === "せん" ? "セ" : sa[1]) : "",
+      age: sa ? Number(sa[2]) : null,
+      kinryo: kin ? Number(kin.str) : null,
+      jockey,
+      odds: oddsItem && !scratch ? Number(oddsItem.str) : null,
+      pop,
+      scratch,
+    });
+  });
+  // 馬番が読めなかった馬（取消の馬は馬番が薄い字などで読めないことがある）を補う。
+  // 出馬表は馬番順に並んでいるので、前後の馬番か、抜けている番号から決める。
+  const n = rows.length;
+  rows.forEach((r, i) => {
+    if (r.num != null) return;
+    if (rows.every((x, k) => x.num == null || x.num === k + 1)) { r.num = i + 1; r.num_guess = true; return; }
+    const prev = rows.slice(0, i).reverse().find((x) => x.num != null);
+    const next = rows.slice(i + 1).find((x) => x.num != null);
+    if (prev && next && next.num - prev.num === 2) { r.num = prev.num + 1; r.num_guess = true; }
+  });
+  const known = new Set(rows.filter((x) => x.num != null).map((x) => x.num));
+  const missing = [];
+  for (let k = 1; k <= n; k++) if (!known.has(k)) missing.push(k);
+  const holes = rows.filter((x) => x.num == null);
+  if (holes.length && holes.length === missing.length) holes.forEach((x, k) => { x.num = missing[k]; x.num_guess = true; });
+  const oddsLabel = /最終オッズ/.test(all) ? "JRA最終オッズ" : "PDF保存時点のオッズ";
+  return {
+    date: dm ? `${dm[1]}年${dm[2]}月${dm[3]}日` : "",
+    kaisai: km ? `${km[1]}回${km[2]}${km[3]}日` : "",
+    name,
+    odds_label: oddsLabel,
+    entries: rows,
+  };
+}
+if (typeof module !== "undefined") module.exports = { parseJraItems };
+
+</script>
+<script>
+"use strict";
+const API = "https://maoseixjuavijzsegpty.supabase.co/functions/v1/mos-api";
+const PDFJS = "https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/";
+const app = document.getElementById("app");
+let KEY = "";
+let NAV = 0;           // 画面を切り替えるたびに増やす。古い応答は捨てる
+let TAB = "pdf";
+let HIST_CACHE = null; // 履歴は前回の内容をすぐ出してから更新する
+const MONTH_CACHE = {};
+try { KEY = localStorage.getItem("mosKey") || ""; } catch (_) {}
+
+// ---------- 小道具 ----------
+function h(tag, attrs, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v == null || v === false) continue;
+    if (k === "class") el.className = v;
+    else if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
+    else el.setAttribute(k, v === true ? "" : v);
+  }
+  for (const c of kids.flat()) {
+    if (c == null || c === false) continue;
+    el.append(c instanceof Node ? c : document.createTextNode(String(c)));
+  }
+  return el;
+}
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+function show(...nodes) { app.replaceChildren(...nodes.flat(3).filter((n) => n instanceof Node)); window.scrollTo(0, 0); }
+function msg(kind, text) { return h("div", { class: "msg " + kind }, text); }
+function gradeChip(g) {
+  if (!g) return null;
+  const c = g === "GI" ? "g1" : g === "GII" ? "g2" : g === "GIII" ? "g3" : "";
+  return h("span", { class: "chip " + c }, g);
+}
+function fmtOdds(o) { return o == null ? "—" : Number(o).toFixed(1); }
+
+async function api(action, body = {}) {
+  let r;
+  try {
+    r = await fetch(API, { method: "POST", headers: { "content-type": "application/json", "x-mos-key": KEY }, body: JSON.stringify({ action, ...body }) });
+  } catch (e) {
+    throw new Error("通信できませんでした。電波を確かめてください。");
+  }
+  let j = {};
+  try { j = await r.json(); } catch (_) {}
+  if (r.status === 401) { logout(); throw new Error("合言葉が違います"); }
+  if (!r.ok && !j.error) throw new Error("サーバーでエラーが出ました（" + r.status + "）");
+  return j;
+}
+
+function logout() {
+  KEY = "";
+  try { localStorage.removeItem("mosKey"); } catch (_) {}
+  viewLogin();
+}
+
+// ---------- 合言葉 ----------
+function viewLogin(err) {
+  NAV++;
+  document.getElementById("tabs").classList.add("hidden");
+  const inp = h("input", { type: "password", placeholder: "合言葉", autocomplete: "current-password" });
+  const btn = h("button", { class: "btn" }, "はじめる");
+  const go = async () => {
+    KEY = inp.value.trim();
+    btn.disabled = true;
+    try {
+      const j = await api("ping");
+      if (j.ok) {
+        try { localStorage.setItem("mosKey", KEY); } catch (_) {}
+        viewHome();
+      } else viewLogin(j.error || "合言葉を確かめてください");
+    } catch (e) { viewLogin(e.message); }
+  };
+  btn.addEventListener("click", go);
+  inp.addEventListener("keydown", (e) => { if (e.key === "Enter") go(); });
+  show(h("div", { class: "card" }, h("h2", {}, "合言葉を入れてください"), err ? msg("warn", err) : null, inp, btn));
+}
+
+// ---------- 新規 ----------
+function setTab(t) {
+  if (t) TAB = t;
+  const bar = document.getElementById("tabs");
+  bar.classList.remove("hidden");
+  for (const b of bar.querySelectorAll("button")) b.classList.toggle("on", b.dataset.tab === TAB);
+}
+function navOn() { setTab(); }
+function viewHome() {
+  NAV++;
+  setTab("pdf");
+  const file = h("input", { type: "file", accept: "application/pdf,.pdf", class: "hidden" });
+  file.addEventListener("change", () => { if (file.files[0]) readPdf(file.files[0]); });
+  show(
+    h("div", { class: "card" },
+      h("h2", {}, "JRAの出馬表PDFから"),
+      h("p", { class: "sub" }, "JRAの出馬表をSafariの「スクリーンショット」→「フルページ」→「PDFとして保存」で保存したものを選びます。オッズはPDFを保存した時点のものが入ります。"),
+      h("button", { class: "btn", onclick: () => file.click() }, "PDFを選ぶ"), file),
+    h("div", { class: "card" },
+      h("h3", {}, "使い方のメモ"),
+      h("p", { class: "sub" }, "採点には1レース1〜2分かかります（全馬の過去成績を集めるため）。オッズが入るまでは「荒れる判定なら」「堅い判定なら」の両方を出します。スポナビから選ぶときは下の「レース一覧」から。"),
+      h("button", { class: "btn ghost", onclick: logout }, "合言葉を入れ直す"))
+  );
+}
+
+// ---------- PDF ----------
+async function pdfItems(file) {
+  const lib = window.pdfjsLib;
+  if (!lib) throw new Error("PDFを読む部品が読み込めませんでした。電波を確かめて、もう一度開いてください。");
+  lib.GlobalWorkerOptions.workerSrc = PDFJS + "build/pdf.worker.min.js";
+  const data = new Uint8Array(await file.arrayBuffer());
+  const doc = await lib.getDocument({ data, cMapUrl: PDFJS + "cmaps/", cMapPacked: true }).promise;
+  const items = [];
+  let pageW = 0, off = 0;
+  for (let p = 1; p <= doc.numPages; p++) {
+    const page = await doc.getPage(p);
+    const vp = page.getViewport({ scale: 1 });
+    pageW = vp.width;
+    const tc = await page.getTextContent();
+    for (const o of tc.items) {
+      const size = Math.hypot(o.transform[2], o.transform[3]);
+      items.push({ str: o.str, x: o.transform[4], top: off + vp.height - o.transform[5] - size, size });
+    }
+    off += vp.height;
+  }
+  return { items, pageW };
+}
+
+async function readPdf(file) {
+  const my = ++NAV;
+  show(h("div", { class: "card" }, h("p", {}, h("span", { class: "spin" }), "PDFを読み取っています…")));
+  let r;
+  try {
+    const { items, pageW } = await pdfItems(file);
+    if (items.length < 50) throw new Error("PDFに文字が入っていませんでした。画像だけのPDFは読めません。");
+    r = parseJraItems(items, pageW);
+  } catch (e) {
+    if (my !== NAV) return;
+    show(h("div", { class: "card" }, msg("warn", e.message), h("button", { class: "btn", onclick: viewHome }, "戻る")));
+    return;
+  }
+  if (my !== NAV) return;
+  viewPdfConfirm(r);
+}
+
+function viewPdfConfirm(r) {
+  const bad = r.entries.filter((e) => !e.num || !e.name);
+  const noOdds = r.entries.filter((e) => !e.scratch && e.odds == null);
+  const rows = r.entries.map((e) =>
+    h("tr", { class: e.scratch ? "scr" : "" },
+      h("td", {}, e.num != null ? e.num + (e.num_guess ? "*" : "") : "?"), h("td", { class: "l" }, e.name || "?"),
+      h("td", {}, (e.sex || "") + (e.age ?? "")), h("td", {}, e.kinryo != null ? Number(e.kinryo).toFixed(1) : "?"),
+      h("td", { class: "l" }, e.jockey || "?"), h("td", {}, e.scratch ? "取消" : fmtOdds(e.odds))));
+  const ok = r.date && r.kaisai && r.entries.length >= 2 && bad.length === 0;
+  show(
+    h("div", { class: "card" },
+      h("h2", {}, "読み取った内容"),
+      h("dl", { class: "kv" },
+        h("dt", {}, "レース"), h("dd", {}, r.name || "（読めませんでした）"),
+        h("dt", {}, "日付"), h("dd", {}, r.date || "（読めませんでした）"),
+        h("dt", {}, "開催"), h("dd", {}, r.kaisai || "（読めませんでした）"),
+        h("dt", {}, "頭数"), h("dd", {}, r.entries.length + "頭"),
+        h("dt", {}, "オッズ"), h("dd", {}, r.odds_label)),
+      bad.length ? msg("warn", "馬番か馬名が読めなかった馬がいます。PDFを保存し直してください。") : null,
+      r.entries.some((e) => e.num_guess) ? msg("ok", "＊の馬番は読めなかったため、前後の並びから補いました（取消の馬によくあります）。") : null,
+      noOdds.length ? msg("warn", "オッズが読めなかった馬：" + noOdds.map((e) => e.num).join("、") + "番。採点はできますが、荒れる／堅いの判定は後でスポナビのオッズに替えてください。") : null,
+      !r.date || !r.kaisai ? msg("warn", "日付か開催が読めませんでした。JRAの出馬表のページか確かめてください。") : null),
+    h("div", { class: "card" },
+      h("div", { class: "tablewrap" },
+        h("table", {}, h("thead", {}, h("tr", {}, h("th", {}, "馬番"), h("th", { class: "l" }, "馬名"), h("th", {}, "性齢"), h("th", {}, "斤量"), h("th", { class: "l" }, "騎手"), h("th", {}, "単勝"))),
+          h("tbody", {}, rows)))),
+    h("button", { class: "btn", disabled: !ok, onclick: () => registerPdf(r) }, "この内容で採点する"),
+    h("button", { class: "btn ghost", onclick: viewHome }, "やめる")
+  );
+}
+
+async function registerPdf(r, spoId) {
+  const my = ++NAV;
+  show(h("div", { class: "card" }, h("p", {}, h("span", { class: "spin" }), "スポナビでレースを探して、出馬表を登録しています…")));
+  let j;
+  try { j = await api("register_pdf", { pdf: r, spo_id: spoId || undefined }); }
+  catch (e) { if (my !== NAV) return; return show(h("div", { class: "card" }, msg("warn", e.message), h("button", { class: "btn", onclick: () => viewPdfConfirm(r) }, "戻る"))); }
+  if (my !== NAV) return;
+  if (j.candidates) {
+    return show(h("div", { class: "card" },
+      h("h2", {}, "どのレースですか？"),
+      h("p", { class: "sub" }, "PDFのレース名からは決められませんでした。"),
+      h("div", { class: "list" }, j.candidates.map((c) =>
+        h("button", { onclick: () => registerPdf(r, c.spo_id) }, c.rno + "R ", gradeChip(c.grade), c.title))),
+      h("button", { class: "btn ghost", onclick: viewHome }, "やめる")));
+  }
+  afterRegister(j);
+}
+
+// ---------- スポナビ ----------
+async function viewMonth(y, m) {
+  const my = ++NAV;
+  setTab("list");
+  if (!y) { const d = new Date(); y = d.getFullYear(); m = d.getMonth() + 1; }
+  const ck = y + "-" + m;
+  let j = MONTH_CACHE[ck];
+  if (!j) {
+    show(h("div", { class: "card" }, h("p", {}, h("span", { class: "spin" }), y + "年" + m + "月の重賞を読み込んでいます…")));
+    try { j = await api("month", { year: y, month: m }); }
+    catch (e) { if (my !== NAV) return; return show(h("div", { class: "card" }, msg("warn", e.message), h("button", { class: "btn", onclick: viewHome }, "戻る"))); }
+    if (my !== NAV) return;
+    if (!j.error) MONTH_CACHE[ck] = j;
+  }
+  const prev = m === 1 ? [y - 1, 12] : [y, m - 1];
+  const next = m === 12 ? [y + 1, 1] : [y, m + 1];
+  let showAll = false;
+  const listBox = h("div", { class: "list" });
+  const render = () => {
+    const races = (j.races || []).filter((r) => showAll || ["GI", "GII", "GIII"].includes(r.grade));
+    const kids = [];
+    let day = "";
+    for (const r of races) {
+      if (r.day !== day) { day = r.day; kids.push(h("div", { class: "day" }, day)); }
+      kids.push(h("button", { onclick: () => registerSpo(r.spo_id) },
+        gradeChip(r.grade), r.title, h("small", { class: "note" }, r.kaisai + " " + r.rno + "R　" + r.status)));
+    }
+    if (!kids.length) kids.push(h("p", { class: "sub" }, "この月の重賞はまだ載っていません。"));
+    listBox.replaceChildren(...kids);
+  };
+  render();
+  const toggle = h("button", { class: "btn ghost" }, "重賞以外も表示");
+  toggle.addEventListener("click", () => { showAll = !showAll; toggle.textContent = showAll ? "重賞だけにする" : "重賞以外も表示"; render(); });
+  show(
+    h("div", { class: "card" },
+      h("div", { class: "row" },
+        h("button", { class: "btn ghost arrow", onclick: () => viewMonth(prev[0], prev[1]) }, "◀"),
+        h("div", { style: "text-align:center;font-weight:700" }, y + "年" + m + "月"),
+        h("button", { class: "btn ghost arrow", onclick: () => viewMonth(next[0], next[1]) }, "▶")),
+      h("p", { class: "sub" }, "Mosは重賞用です。重賞以外にも使えますが、検証はしていません。"),
+      listBox, toggle)
+  );
+}
+
+async function registerSpo(spoId) {
+  const my = ++NAV;
+  show(h("div", { class: "card" }, h("p", {}, h("span", { class: "spin" }), "スポナビから出馬表とオッズを取っています…")));
+  let j;
+  try { j = await api("register_spo", { spo_id: spoId }); }
+  catch (e) { if (my !== NAV) return; return show(h("div", { class: "card" }, msg("warn", e.message), h("button", { class: "btn", onclick: viewHome }, "戻る"))); }
+  if (my !== NAV) return;
+  afterRegister(j);
+}
+
+// ---------- 登録のあと：集計 ----------
+const STEP_TEXT = [
+  [/^stage2/, "各馬の過去成績を取りに行きました"],
+  [/^pending: horses (\d+)/, "各馬の過去成績を集めています（残り$1頭）"],
+  [/^retry: horses (\d+)/, "取れなかった$1頭を取り直しています"],
+  [/^stage3/, "前走のレース結果を取りに行きました"],
+  [/^pending: prev (\d+)/, "前走のレース結果を集めています（残り$1件）"],
+  [/^retry: prev (\d+)/, "取れなかった前走$1件を取り直しています"],
+  [/^pending: result page|^retry: result page/, "レース結果のページを取っています"],
+  [/^done/, "採点の準備ができました"],
+];
+function stepText(s) {
+  for (const [re, t] of STEP_TEXT) { const m = re.exec(s || ""); if (m) return t.replace("$1", m[1] || ""); }
+  return s || "";
+}
+
+function afterRegister(j) {
+  if (j.error) return show(h("div", { class: "card" }, msg("warn", j.error), h("button", { class: "btn", onclick: viewHome }, "戻る")));
+  const notes = [];
+  if (j.name_mismatch && j.name_mismatch.length) notes.push("PDFとスポナビで馬名が合わない馬：" + j.name_mismatch.map((x) => x.num + "番").join("、"));
+  if (j.odds_missing) notes.push("オッズが無い馬が" + j.odds_missing + "頭います（オッズ発売前の可能性）");
+  if (j.note) notes.push(j.note);
+  runSteps(j.race_id, j.title, notes);
+}
+
+async function runSteps(raceId, title, notes = []) {
+  const my = ++NAV;
+  const log = h("ul", { class: "steps" });
+  const head = h("p", {}, h("span", { class: "spin" }), "集計しています…");
+  show(h("div", { class: "card" }, h("h2", {}, title || raceId), notes.map((n) => msg("warn", n)), head, log,
+    h("small", { class: "note" }, "1〜2分かかります。この画面のままお待ちください。")));
+  let last = "";
+  for (let i = 0; i < 150; i++) {
+    let j;
+    if (my !== NAV) return;
+    try { j = await api("step", { race_id: raceId }); }
+    catch (e) { await sleep(5000); continue; }
+    if (my !== NAV) return;
+    if (j.error) { head.replaceChildren(msg("warn", j.error)); return; }
+    const t = stepText(j.status);
+    if (t !== last) { log.append(h("li", {}, t)); last = t; }
+    if (/no rows yet/.test(j.status || "")) { head.replaceChildren(msg("warn", "レース結果がまだ出ていません。時間をおいてやり直してください。")); return; }
+    if (/not registered/.test(j.status || "")) { head.replaceChildren(msg("warn", "このレースは登録されていません。")); return; }
+    if (j.done) return viewResult(raceId, notes);
+    await sleep(/^pending/.test(j.status || "") ? 4000 : 2500);
+  }
+  head.replaceChildren(msg("warn", "時間がかかりすぎています。少しおいて、履歴から開き直してください。"));
+}
+
+// ---------- 結果 ----------
+function axisNum(seg) { const m = /^(\d+)/.exec((seg && seg["軸馬"]) || ""); return m ? Number(m[1]) : null; }
+
+// 買い目の枠：買うなら「単勝 ○番」「3連複 …」、買わないなら「見送り（理由）」
+function buyBox(title, seg, withSanren) {
+  if (!seg) return null;
+  const buy = /^該当/.test(seg["買う条件"] || "");
+  if (!buy) {
+    const why = (/（(.*)）/.exec(seg["買う条件"] || "") || [])[1];
+    return h("div", { class: "buy skip" }, h("p", { class: "t" }, title), h("p", { class: "l" }, "見送り" + (why ? "（" + why + "）" : "")));
+  }
+  return h("div", { class: "buy" }, h("p", { class: "t" }, title),
+    seg["単勝"] != null ? h("p", { class: "l" }, "単勝 " + seg["単勝"] + "番") : null,
+    withSanren && seg["3連複10点"] ? h("p", { class: "l" }, "3連複 " + seg["3連複10点"] + "（10点）") : null);
+}
+function fmtTime(t) {
+  const m = /(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(t || "");
+  return m ? Number(m[2]) + "/" + Number(m[3]) + " " + m[4] + ":" + m[5] + " 時点" : (t || "");
+}
+
+function segCard(title, seg, on) {
+  if (!seg) return null;
+  const buy = /^該当/.test(seg["買う条件"] || "");
+  return h("div", { class: "seg" + (on ? " on" : "") },
+    h("h3", {}, title, on ? h("span", { class: "chip", style: "margin-left:8px" }, "今の判定") : null),
+    h("dl", { class: "kv" },
+      h("dt", {}, "軸馬"), h("dd", {}, seg["軸馬"] || "—"),
+      h("dt", {}, "買う条件"), h("dd", {}, seg["買う条件"] || "—"),
+      buy && seg["単勝"] != null ? [h("dt", {}, "単勝"), h("dd", { style: "font-weight:700" }, seg["単勝"] + "番")] : null,
+      seg["相手5頭"] ? [h("dt", {}, "相手5頭"), h("dd", {}, seg["相手5頭"])] : null,
+      seg["3連複10点"] ? [h("dt", {}, "3連複"), h("dd", { style: "font-weight:700" }, seg["3連複10点"] + "（10点）")] : null,
+      seg["軸馬の着順"] ? [h("dt", {}, "軸馬の着順"), h("dd", {}, seg["軸馬の着順"] + "着")] : null,
+      seg["相手5頭の着順"] ? [h("dt", {}, "相手の着順"), h("dd", {}, seg["相手5頭の着順"])] : null));
+}
+
+async function viewResult(raceId, notes = [], flash) {
+  const my = ++NAV;
+  setTab();
+  show(h("div", { class: "card" }, h("p", {}, h("span", { class: "spin" }), "採点を読み込んでいます…")));
+  let j;
+  try { j = await api("pick", { race_id: raceId }); }
+  catch (e) { if (my !== NAV) return; return show(h("div", { class: "card" }, msg("warn", e.message), h("button", { class: "btn", onclick: () => viewResult(raceId) }, "もう一度"))); }
+  if (my !== NAV) return;
+  if (j.error) return show(h("div", { class: "card" }, msg("warn", j.error), h("button", { class: "btn", onclick: viewHome }, "戻る")));
+  const p = j.pick || {}, ck = j.check || {}, tb = j.table || [];
+  const hantei = p["オッズからの判定"] || "";
+  const isAre = /^荒れる/.test(hantei), isKata = /^堅い/.test(hantei);
+  const axA = axisNum(p["荒れる判定の場合"]), axK = axisNum(p["堅い判定の場合"]);
+  const axNow = isAre ? axA : isKata ? axK : null;
+
+  const warns = [];
+  if (ck["取消"] && ck["取消"] !== "なし") warns.push("取消：" + ck["取消"] + "番（外して計算済み）");
+  if (ck["オッズ未入力"] > 0) warns.push("オッズが入っていない馬が" + ck["オッズ未入力"] + "頭います");
+  if (ck["過去に記録のない騎手"] && ck["過去に記録のない騎手"] !== "なし") warns.push("過去に記録のない騎手：" + ck["過去に記録のない騎手"]);
+  if (ck["戦績が取れていない馬"] && ck["戦績が取れていない馬"] !== "なし") warns.push("過去成績が取れていない馬：" + ck["戦績が取れていない馬"]);
+  if (ck["戦績の取得失敗"] > 0) warns.push("取れなかったページが" + ck["戦績の取得失敗"] + "件あります");
+  if (ck["枠なし"] > 0) warns.push("枠順の発表前のため暫定です（枠が入っていない馬が" + ck["枠なし"] + "頭。枠に関わる項目は0点で計算）。枠順が出たら登録し直してください。");
+  const oddsLine = ck["オッズの出どころ"] ? "オッズ：" + ck["オッズの出どころ"] + (ck["オッズの時点"] ? "（" + fmtTime(ck["オッズの時点"]) + "）" : "") : "";
+  const buyBoxes = isAre ? buyBox("買い目（" + hantei.replace(/（.*$/, "") + "）", p["荒れる判定の場合"], true)
+    : isKata ? buyBox("買い目（堅い）", p["堅い判定の場合"], false)
+    : [buyBox("荒れる判定なら", p["荒れる判定の場合"], true), buyBox("堅い判定なら", p["堅い判定の場合"], false)];
+
+  const rows = tb.map((r) => h("tr", { class: r.num === axNow ? "axis" : "" },
+    h("td", {}, r.num), h("td", { class: "l" }, r.name),
+    h("td", {}, r.agari === "なし" ? "—" : r.agari),
+    h("td", {}, r.p_are.toFixed(2) + "（" + r.r_are + "）"),
+    h("td", {}, r.p_kata.toFixed(2) + "（" + r.r_kata + "）"),
+    h("td", {}, r.gc), h("td", {}, fmtOdds(r.odds)), h("td", {}, r.finish || "")));
+
+  const babaSel = h("select", {}, ["良", "稍重", "重", "不良"].map((b) => h("option", { value: b, selected: ck["馬場"] === b }, b)));
+  const scrInp = h("input", { inputmode: "numeric", placeholder: "取消の馬番（例：3,16）" });
+  const busy = async (fn) => { const n = NAV; try { await fn(); } catch (e) { if (n === NAV) alert(e.message); } };
+  const alive = () => my === NAV;
+
+  show(
+    flash ? msg("ok", flash) : null,
+    notes.map((n) => msg("warn", n)),
+    h("div", { class: "card" },
+      h("p", { class: "sub" }, p["レース"] || raceId),
+      h("p", { class: "big" }, (p["結論"] || "—").split("。")[0]),
+      buyBoxes,
+      h("p", { class: "sub" }, "判定：" + (hantei || "—")),
+      oddsLine ? h("p", { class: "sub" }, oddsLine) : null,
+      p["結果(確定後)"] ? h("div", { class: "res" },
+        h("p", { class: "t" }, "結果"),
+        j.hit ? h("div", {}, h("span", { class: "hit hit-" + j.hit.kind }, j.hit.label), h("small", { class: "note", style: "margin:0 0 6px" }, "（" + j.hit.basis + "で判定）")) : null,
+        p["結果(確定後)"].split("／").map((x) => h("p", { class: "r" }, x))) : null,
+      warns.map((w) => msg("warn", w))),
+    h("div", { class: "card" },
+      h("h2", {}, "買い目"),
+      segCard("荒れる判定なら", p["荒れる判定の場合"], isAre),
+      segCard("堅い判定なら", p["堅い判定の場合"], isKata),
+      h("small", { class: "note" }, "買うのは、軸馬の点数が全馬の2〜6位のときだけ。荒れる判定は10番人気の単勝30倍未満。")),
+    h("div", { class: "card" },
+      h("h2", {}, "全馬の点数"),
+      h("p", { class: "sub" }, "点数のカッコは全馬の中の順位。上がりは近3走の上がり順位（レース内）。重賞僅差は重賞で0.5秒差以内だった回数。"),
+      h("div", { class: "tablewrap" },
+        h("table", {},
+          h("thead", {}, h("tr", {}, h("th", {}, "馬番"), h("th", { class: "l" }, "馬名"), h("th", {}, "上がり"),
+            h("th", {}, "荒れる用"), h("th", {}, "堅い用"), h("th", {}, "重賞僅差"), h("th", {}, "単勝"), h("th", {}, "着"))),
+          h("tbody", {}, rows)))),
+    h("div", { class: "card" },
+      h("h2", {}, "更新する"),
+      h("button", { class: "btn", onclick: () => busy(async () => {
+        const r = await api("odds_spo", { race_id: raceId });
+        if (r.error) throw new Error(r.error);
+        if (alive()) viewResult(raceId, [], "スポナビのオッズにしました（" + (r.updated || "").replace("T", " ").slice(0, 16) + " 時点）");
+      }) }, "スポナビの最新オッズにする"),
+      h("div", { class: "row" }, babaSel, h("button", { class: "btn ghost", onclick: () => busy(async () => {
+        const r = await api("update", { race_id: raceId, baba: babaSel.value });
+        if (r.error) throw new Error(r.error);
+        if (alive()) viewResult(raceId, [], "馬場を「" + babaSel.value + "」にしました");
+      }) }, "馬場を反映")),
+      h("div", { class: "row" }, scrInp, h("button", { class: "btn ghost", onclick: () => busy(async () => {
+        const nums = scrInp.value.split(/[^\d]+/).filter(Boolean).map(Number);
+        if (!nums.length) return;
+        const r = await api("update", { race_id: raceId, scratch: nums });
+        if (r.error) throw new Error(r.error);
+        if (alive()) viewResult(raceId, [], "取消（" + nums.join("、") + "番）を入れました");
+      }) }, "取消を反映")),
+      h("button", { class: "btn ghost", onclick: () => busy(async () => {
+        await api("save", { race_id: raceId, label: "アプリ " + new Date().toLocaleString("ja-JP") });
+        if (alive()) viewResult(raceId, [], "今の内容を記録しました");
+      }) }, "今の内容を記録する"),
+      h("button", { class: "btn ghost", onclick: () => busy(async () => {
+        if (!confirm("レース後の結果を取り込みます。よろしいですか？")) return;
+        const r = await api("add_result", { race_id: raceId });
+        if (r.error) throw new Error(r.error);
+        if (alive()) runSteps(raceId, p["レース"]);
+      }) }, "レース後：結果を取り込む"),
+      h("small", { class: "note" }, "オッズ・馬場・取消の更新はレース前だけ。結果を取り込んだ後は変えられません。"))
+  );
+}
+
+// ---------- 履歴 ----------
+async function viewHistory() {
+  const my = ++NAV;
+  setTab("hist");
+  const render = (races, updating) => {
+    const items = (races || []).map((r) => h("button", { onclick: () => (r.stage >= 4 ? viewResult(r.race_id) : runSteps(r.race_id, r.title)) },
+      r.hit ? h("span", { class: "hit hit-" + r.hit.kind, style: "font-size:12px;padding:1px 8px;margin-right:6px" }, r.hit.kind === "hit" ? "的中" : r.hit.kind === "miss" ? "不的中" : "見送り") : null,
+      (r.date || "") + "　" + (r.title || r.race_id),
+      h("small", { class: "note" }, (r.mode === "result" ? "結果取り込み済み" : "レース前") + (r.stage < 4 ? "・集計の途中" : "") + (r.saved ? "　記録：" + r.saved : "") + (r.hit ? "　" + r.hit.label : ""))));
+    show(h("div", { class: "card" }, h("h2", {}, "履歴"),
+      updating ? h("p", { class: "sub" }, h("span", { class: "spin" }), "最新に更新しています…") : null,
+      h("div", { class: "list" }, items.length ? items : h("p", { class: "sub" }, updating ? "" : "まだありません。"))));
+  };
+  render(HIST_CACHE, true);
+  let j;
+  try { j = await api("history"); }
+  catch (e) { if (my !== NAV) return; return show(h("div", { class: "card" }, msg("warn", e.message))); }
+  if (my !== NAV) return;
+  HIST_CACHE = j.races || [];
+  render(HIST_CACHE, false);
+}
+
+for (const b of document.querySelectorAll("#tabs button")) {
+  b.addEventListener("click", () => {
+    const t = b.dataset.tab;
+    if (t === "pdf") viewHome();
+    else if (t === "list") viewMonth();
+    else viewHistory();
+  });
+}
+if (KEY) viewHome(); else viewLogin();
+</script>
 </body>
 </html>
