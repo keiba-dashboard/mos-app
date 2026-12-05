@@ -94,7 +94,7 @@ small.note{display:block;color:var(--sub);font-size:12px;margin-top:6px}
 </head>
 <body>
 <header>
-  <h1>Mos</h1>
+  <h1>Mos <small style="font-size:12px;font-weight:600;opacity:.75">5版</small></h1>
 </header>
 <main id="app"></main>
 <nav id="tabs" class="hidden">
@@ -244,6 +244,19 @@ function gradeChip(g) {
   return h("span", { class: "chip " + c }, g);
 }
 function fmtOdds(o) { return o == null ? "—" : Number(o).toFixed(1); }
+// 3連複を「軸-相手(昇順・ドット区切り)」で出す（例：15-1.6.7.13.14）。2026-12-05 たいきさん
+function fmtSanren(s) {
+  const n = String(s || "").match(/\d+/g);
+  if (!n || n.length < 2) return s || "";
+  return n[0] + "-" + n.slice(1).map(Number).sort((a, b) => a - b).join(".");
+}
+// 単勝オッズから人気順（同オッズは同じ順位）。2026-12-05 たいきさん
+function popRanks(rows) {
+  const os = rows.map((r) => r.odds).filter((o) => o != null).map(Number);
+  const m = {};
+  rows.forEach((r) => { if (r.odds != null) m[r.num] = 1 + os.filter((o) => o < Number(r.odds)).length; });
+  return m;
+}
 
 async function api(action, body = {}) {
   let r;
@@ -517,7 +530,7 @@ function buyBox(title, seg, withSanren) {
   }
   return h("div", { class: "buy" }, h("p", { class: "t" }, title),
     seg["単勝"] != null ? h("p", { class: "l" }, "単勝 " + seg["単勝"] + "番") : null,
-    withSanren && seg["3連複10点"] ? h("p", { class: "l" }, "3連複 " + seg["3連複10点"] + "（10点）") : null);
+    withSanren && seg["3連複10点"] ? h("p", { class: "l" }, "3連複 " + fmtSanren(seg["3連複10点"]) + "（10点）") : null);
 }
 function fmtTime(t) {
   const m = /(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(t || "");
@@ -534,17 +547,17 @@ function segCard(title, seg, on) {
       h("dt", {}, "買う条件"), h("dd", {}, seg["買う条件"] || "—"),
       buy && seg["単勝"] != null ? [h("dt", {}, "単勝"), h("dd", { style: "font-weight:700" }, seg["単勝"] + "番")] : null,
       seg["相手5頭"] ? [h("dt", {}, "相手5頭"), h("dd", {}, seg["相手5頭"])] : null,
-      seg["3連複10点"] ? [h("dt", {}, "3連複"), h("dd", { style: "font-weight:700" }, seg["3連複10点"] + "（10点）")] : null,
+      seg["3連複10点"] ? [h("dt", {}, "3連複"), h("dd", { style: "font-weight:700" }, fmtSanren(seg["3連複10点"]) + "（10点）")] : null,
       seg["軸馬の着順"] ? [h("dt", {}, "軸馬の着順"), h("dd", {}, seg["軸馬の着順"] + "着")] : null,
       seg["相手5頭の着順"] ? [h("dt", {}, "相手の着順"), h("dd", {}, seg["相手5頭の着順"])] : null));
 }
 
-async function viewResult(raceId, notes = [], flash) {
+async function viewResult(raceId, notes = [], flash, wi) {
   const my = ++NAV;
   setTab();
   show(h("div", { class: "card" }, h("p", {}, h("span", { class: "spin" }), "採点を読み込んでいます…")));
   let j;
-  try { j = await api("pick", { race_id: raceId }); }
+  try { j = wi ? await api("whatif", { race_id: raceId, baba: wi.baba }) : await api("pick", { race_id: raceId }); }
   catch (e) { if (my !== NAV) return; return show(h("div", { class: "card" }, msg("warn", e.message), h("button", { class: "btn", onclick: () => viewResult(raceId) }, "もう一度"))); }
   if (my !== NAV) return;
   if (j.error) return show(h("div", { class: "card" }, msg("warn", j.error), h("button", { class: "btn", onclick: viewHome }, "戻る")));
@@ -553,6 +566,7 @@ async function viewResult(raceId, notes = [], flash) {
   const isAre = /^荒れる/.test(hantei), isKata = /^堅い/.test(hantei);
   const axA = axisNum(p["荒れる判定の場合"]), axK = axisNum(p["堅い判定の場合"]);
   const axNow = isAre ? axA : isKata ? axK : null;
+  const isResult = /result/.test(ck["段階"] || "");
 
   const warns = [];
   if (ck["取消"] && ck["取消"] !== "なし") warns.push("取消：" + ck["取消"] + "番（外して計算済み）");
@@ -566,12 +580,13 @@ async function viewResult(raceId, notes = [], flash) {
     : isKata ? buyBox("買い目（堅い）", p["堅い判定の場合"], false)
     : [buyBox("荒れる判定なら", p["荒れる判定の場合"], true), buyBox("堅い判定なら", p["堅い判定の場合"], false)];
 
+  const pop = popRanks(tb);
   const rows = tb.map((r) => h("tr", { class: r.num === axNow ? "axis" : "" },
     h("td", {}, r.num), h("td", { class: "l" }, r.name),
     h("td", {}, r.agari === "なし" ? "—" : r.agari),
     h("td", {}, r.p_are.toFixed(2) + "（" + r.r_are + "）"),
     h("td", {}, r.p_kata.toFixed(2) + "（" + r.r_kata + "）"),
-    h("td", {}, r.gc), h("td", {}, fmtOdds(r.odds)), h("td", {}, r.finish || "")));
+    h("td", {}, r.gc), h("td", {}, fmtOdds(r.odds)), h("td", {}, pop[r.num] || "—"), h("td", {}, r.finish || "")));
 
   const babaSel = h("select", {}, ["良", "稍重", "重", "不良"].map((b) => h("option", { value: b, selected: ck["馬場"] === b }, b)));
   const scrInp = h("input", { inputmode: "numeric", placeholder: "取消の馬番（例：3,16）" });
@@ -581,6 +596,9 @@ async function viewResult(raceId, notes = [], flash) {
   show(
     flash ? msg("ok", flash) : null,
     notes.map((n) => msg("warn", n)),
+    wi ? h("div", { class: "card" },
+      msg("warn", "試算中・保存されていません（馬場を「" + wi.baba + "」にした場合の点数と買い目です）"),
+      h("button", { class: "btn", onclick: () => viewResult(raceId) }, "元に戻す")) : null,
     h("div", { class: "card" },
       h("p", { class: "sub" }, p["レース"] || raceId),
       h("p", { class: "big" }, (p["結論"] || "—").split("。")[0]),
@@ -599,12 +617,17 @@ async function viewResult(raceId, notes = [], flash) {
       h("small", { class: "note" }, "買うのは、軸馬の点数が全馬の2〜6位のときだけ。荒れる判定は10番人気の単勝30倍未満。")),
     h("div", { class: "card" },
       h("h2", {}, "全馬の点数"),
-      h("p", { class: "sub" }, "点数のカッコは全馬の中の順位。上がりは近3走の上がり順位（レース内）。重賞僅差は重賞で0.5秒差以内だった回数。"),
+      h("p", { class: "sub" }, "点数のカッコは全馬の中の順位。上がりは近3走の上がり順位（レース内）。重賞僅差は重賞で0.5秒差以内だった回数。人気は表示中の単勝オッズの順（馬選びには使っていません）。"),
       h("div", { class: "tablewrap" },
         h("table", {},
           h("thead", {}, h("tr", {}, h("th", {}, "馬番"), h("th", { class: "l" }, "馬名"), h("th", {}, "上がり"),
-            h("th", {}, "荒れる用"), h("th", {}, "堅い用"), h("th", {}, "重賞僅差"), h("th", {}, "単勝"), h("th", {}, "着"))),
+            h("th", {}, "荒れる用"), h("th", {}, "堅い用"), h("th", {}, "重賞僅差"), h("th", {}, "単勝"), h("th", {}, "人気"), h("th", {}, "着"))),
           h("tbody", {}, rows)))),
+    isResult ? h("div", { class: "card" },
+      h("h2", {}, "もしも馬場が違ったら（試算）"),
+      h("div", { class: "row" }, babaSel, h("button", { class: "btn ghost", onclick: () => viewResult(raceId, [], null, { baba: babaSel.value }) }, "試算する")),
+      wi ? h("button", { class: "btn ghost", onclick: () => viewResult(raceId) }, "元に戻す") : null,
+      h("small", { class: "note" }, "結果を取り込んだレースは、馬場を変えた場合の点数と買い目をその場で出すだけで、保存しません（記録も的中の判定も変わりません）。オッズ・取消の試算はできません。")) :
     h("div", { class: "card" },
       h("h2", {}, "更新する"),
       h("button", { class: "btn", onclick: () => busy(async () => {
