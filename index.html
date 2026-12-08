@@ -52,7 +52,8 @@ p{margin:0 0 10px}
 .row > .arrow{flex:0 0 64px}
 input,select{width:100%;font-size:16px;padding:12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
 .chip{display:inline-block;font-size:12px;padding:2px 8px;border-radius:999px;background:var(--chip);margin-right:6px}
-.g1{background:#7a1f1f;color:#fff}.g2{background:#1f4f7a;color:#fff}.g3{background:#2f6b3a;color:#fff}
+.g1{background:#7a1f1f;color:#fff}.g2{background:#1f4f7a;color:#fff}.g3{background:#2f6b3a;color:#fff}.glo{background:#6b5a1f;color:#fff}
+.lo-ref{font-size:13px;color:var(--sub);margin:6px 0 0}
 .list button{display:block;width:100%;text-align:left;background:var(--card);color:var(--ink);border:1px solid var(--line);
   border-radius:12px;padding:12px;margin:0 0 8px;font-size:15px}
 .list .day{font-weight:700;margin:14px 0 6px}
@@ -94,7 +95,7 @@ small.note{display:block;color:var(--sub);font-size:12px;margin-top:6px}
 </head>
 <body>
 <header>
-  <h1>Mos <small style="font-size:12px;font-weight:600;opacity:.75">5版</small></h1>
+  <h1>Mos <small style="font-size:12px;font-weight:600;opacity:.75">6版</small></h1>
 </header>
 <main id="app"></main>
 <nav id="tabs" class="hidden">
@@ -240,7 +241,7 @@ function show(...nodes) { app.replaceChildren(...nodes.flat(3).filter((n) => n i
 function msg(kind, text) { return h("div", { class: "msg " + kind }, text); }
 function gradeChip(g) {
   if (!g) return null;
-  const c = g === "GI" ? "g1" : g === "GII" ? "g2" : g === "GIII" ? "g3" : "";
+  const c = g === "GI" ? "g1" : g === "GII" ? "g2" : g === "GIII" ? "g3" : (g === "L" || g === "OP") ? "glo" : "";
   return h("span", { class: "chip " + c }, g);
 }
 function fmtOdds(o) { return o == null ? "—" : Number(o).toFixed(1); }
@@ -422,7 +423,7 @@ async function viewMonth(y, m) {
   const ck = y + "-" + m;
   let j = MONTH_CACHE[ck];
   if (!j) {
-    show(h("div", { class: "card" }, h("p", {}, h("span", { class: "spin" }), y + "年" + m + "月の重賞を読み込んでいます…")));
+    show(h("div", { class: "card" }, h("p", {}, h("span", { class: "spin" }), y + "年" + m + "月の重賞・L・OPを読み込んでいます…")));
     try { j = await api("month", { year: y, month: m }); }
     catch (e) { if (my !== NAV) return; return show(h("div", { class: "card" }, msg("warn", e.message), h("button", { class: "btn", onclick: viewHome }, "戻る"))); }
     if (my !== NAV) return;
@@ -433,7 +434,7 @@ async function viewMonth(y, m) {
   let showAll = false;
   const listBox = h("div", { class: "list" });
   const render = () => {
-    const races = (j.races || []).filter((r) => showAll || ["GI", "GII", "GIII"].includes(r.grade));
+    const races = (j.races || []).filter((r) => showAll || ["GI", "GII", "GIII", "L", "OP"].includes(r.grade));
     const kids = [];
     let day = "";
     for (const r of races) {
@@ -441,19 +442,19 @@ async function viewMonth(y, m) {
       kids.push(h("button", { onclick: () => registerSpo(r.spo_id) },
         gradeChip(r.grade), r.title, h("small", { class: "note" }, r.kaisai + " " + r.rno + "R　" + r.status)));
     }
-    if (!kids.length) kids.push(h("p", { class: "sub" }, "この月の重賞はまだ載っていません。"));
+    if (!kids.length) kids.push(h("p", { class: "sub" }, "この月の重賞・L・OPはまだ載っていません。"));
     listBox.replaceChildren(...kids);
   };
   render();
-  const toggle = h("button", { class: "btn ghost" }, "重賞以外も表示");
-  toggle.addEventListener("click", () => { showAll = !showAll; toggle.textContent = showAll ? "重賞だけにする" : "重賞以外も表示"; render(); });
+  const toggle = h("button", { class: "btn ghost" }, "それ以外も表示");
+  toggle.addEventListener("click", () => { showAll = !showAll; toggle.textContent = showAll ? "重賞・L・OPだけにする" : "それ以外も表示"; render(); });
   show(
     h("div", { class: "card" },
       h("div", { class: "row" },
         h("button", { class: "btn ghost arrow", onclick: () => viewMonth(prev[0], prev[1]) }, "◀"),
         h("div", { style: "text-align:center;font-weight:700" }, y + "年" + m + "月"),
         h("button", { class: "btn ghost arrow", onclick: () => viewMonth(next[0], next[1]) }, "▶")),
-      h("p", { class: "sub" }, "Mosは重賞用です。重賞以外にも使えますが、検証はしていません。"),
+      h("p", { class: "sub" }, "重賞は重賞用、L・OPはL・OP用の採点で買い目を出します。それ以外のレースは検証していません。"),
       listBox, toggle)
   );
 }
@@ -552,6 +553,56 @@ function segCard(title, seg, on) {
       seg["相手5頭の着順"] ? [h("dt", {}, "相手の着順"), h("dd", {}, seg["相手5頭の着順"])] : null));
 }
 
+// ---------- L・OP版（2026-12-08） ----------
+const LO_TIERS_ARE = ["①5〜7位ボックス", "②4〜7位ボックス", "③7位軸→4〜6位"];
+const LO_T5 = "⑤単勝 前走の内容×持ち時計順位";
+const LO_T4 = "④参考 単勝4〜7位";
+function loLines(b) {
+  const uk = Object.keys(b).find((k) => k.startsWith("馬連"));
+  const wk = Object.keys(b).find((k) => k.startsWith("ワイド"));
+  const sep = (x) => String(x || "").trim().split(/\s+/).join("・");
+  return [uk ? h("p", { class: "l" }, uk.replace(/(\d+点)/, "（$1）") + " " + sep(b[uk])) : null,
+          wk ? h("p", { class: "l" }, wk.replace(/(\d+点)/, "（$1）") + " " + sep(b[wk])) : null];
+}
+function buyBoxLo(label, seg, isAre) {
+  if (!seg) return null;
+  const out = [];
+  const tiers = isAre ? LO_TIERS_ARE : ["③7位軸→4〜6位"];
+  tiers.forEach((t, i) => {
+    const b = seg[t];
+    if (!b) return;
+    const ttl = label + "：" + t + (isAre ? "（優先" + (i + 1) + "）" : "");
+    if (b["対象外"]) { out.push(h("div", { class: "buy skip" }, h("p", { class: "t" }, ttl), h("p", { class: "l" }, "対象外（" + b["対象外"] + "）"))); return; }
+    out.push(h("div", { class: "buy" }, h("p", { class: "t" }, ttl + (b["軸"] ? "　軸 " + b["軸"] : "")), loLines(b)));
+  });
+  if (!isAre && seg[LO_T5]) {
+    const t5 = seg[LO_T5], buy = t5["買い目"] || "";
+    out.push(h("div", { class: "buy" + (/^単勝/.test(buy) ? "" : " skip") }, h("p", { class: "t" }, label + "：⑤単勝（前走の内容×持ち時計順位）"),
+      h("p", { class: "l" }, buy || "—")));
+  }
+  if (seg[LO_T4]) out.push(h("p", { class: "lo-ref" }, "④参考 単勝4〜7位：" + seg[LO_T4]));
+  return out;
+}
+function segCardLo(title, seg, on, isAre) {
+  if (!seg) return null;
+  const rows = [];
+  const tiers = isAre ? LO_TIERS_ARE : ["③7位軸→4〜6位"];
+  for (const t of tiers) {
+    const b = seg[t]; if (!b) continue;
+    rows.push(h("dt", {}, t.slice(0, 1)), h("dd", {}, b["対象外"] ? "対象外（" + b["対象外"] + "）" :
+      [(b["馬"] ? "馬 " + b["馬"] : "軸 " + (b["軸"] || "—") + "　相手 " + (b["相手"] || "—")), b["着順"] ? h("small", { class: "note", style: "margin:2px 0 0" }, "着順 " + b["着順"]) : null]));
+  }
+  if (!isAre && seg[LO_T5]) {
+    const t5 = seg[LO_T5];
+    rows.push(h("dt", {}, "⑤"), h("dd", {}, [h("div", { style: "font-weight:700" }, t5["買い目"] || "—"), h("small", { class: "note", style: "margin:2px 0 0" }, "軸 " + (t5["軸"] || "—") + (t5["着順"] ? "　着順 " + t5["着順"] : ""))]));
+  }
+  if (seg[LO_T4]) rows.push(h("dt", {}, "④参考"), h("dd", {}, seg[LO_T4]));
+  return h("div", { class: "seg" + (on ? " on" : "") },
+    h("h3", {}, title, on ? h("span", { class: "chip", style: "margin-left:8px" }, "今の判定") : null),
+    h("dl", { class: "kv" }, rows),
+    seg["点数順位(L・OP 62項目)"] ? h("small", { class: "note" }, "点数順位：" + seg["点数順位(L・OP 62項目)"]) : null);
+}
+
 async function viewResult(raceId, notes = [], flash, wi) {
   const my = ++NAV;
   setTab();
@@ -576,7 +627,12 @@ async function viewResult(raceId, notes = [], flash, wi) {
   if (ck["戦績の取得失敗"] > 0) warns.push("取れなかったページが" + ck["戦績の取得失敗"] + "件あります");
   if (ck["枠なし"] > 0) warns.push("枠順の発表前のため暫定です（枠が入っていない馬が" + ck["枠なし"] + "頭。枠に関わる項目は0点で計算）。枠順が出たら登録し直してください。");
   const oddsLine = ck["オッズの出どころ"] ? "オッズ：" + ck["オッズの出どころ"] + (ck["オッズの時点"] ? "（" + fmtTime(ck["オッズの時点"]) + "）" : "") : "";
-  const buyBoxes = isAre ? buyBox("買い目（" + hantei.replace(/（.*$/, "") + "）", p["荒れる判定の場合"], true)
+  const isLo = p["システム"] === "Mos L・OP版";
+  const buyBoxes = isLo
+    ? (isAre ? buyBoxLo(hantei.replace(/（.*$/, ""), p["荒れる判定の場合"], true)
+      : isKata ? buyBoxLo("堅い", p["堅い判定の場合"], false)
+      : [buyBoxLo("荒れる判定なら", p["荒れる判定の場合"], true), buyBoxLo("堅い判定なら", p["堅い判定の場合"], false)])
+    : isAre ? buyBox("買い目（" + hantei.replace(/（.*$/, "") + "）", p["荒れる判定の場合"], true)
     : isKata ? buyBox("買い目（堅い）", p["堅い判定の場合"], false)
     : [buyBox("荒れる判定なら", p["荒れる判定の場合"], true), buyBox("堅い判定なら", p["堅い判定の場合"], false)];
 
@@ -600,8 +656,8 @@ async function viewResult(raceId, notes = [], flash, wi) {
       msg("warn", "試算中・保存されていません（馬場を「" + wi.baba + "」にした場合の点数と買い目です）"),
       h("button", { class: "btn", onclick: () => viewResult(raceId) }, "元に戻す")) : null,
     h("div", { class: "card" },
-      h("p", { class: "sub" }, p["レース"] || raceId),
-      h("p", { class: "big" }, (p["結論"] || "—").split("。")[0]),
+      h("p", { class: "sub" }, isLo ? h("span", { class: "chip glo" }, "L・OP版") : null, p["レース"] || raceId),
+      h("p", { class: "big" }, isLo ? (p["結論"] || "—").replace(/：.*$/, "") : (p["結論"] || "—").split("。")[0]),
       buyBoxes,
       h("p", { class: "sub" }, "判定：" + (hantei || "—")),
       oddsLine ? h("p", { class: "sub" }, oddsLine) : null,
@@ -612,12 +668,14 @@ async function viewResult(raceId, notes = [], flash, wi) {
       warns.map((w) => msg("warn", w))),
     h("div", { class: "card" },
       h("h2", {}, "買い目"),
-      segCard("荒れる判定なら", p["荒れる判定の場合"], isAre),
-      segCard("堅い判定なら", p["堅い判定の場合"], isKata),
-      h("small", { class: "note" }, "買うのは、軸馬の点数が全馬の2〜6位のときだけ。荒れる判定は10番人気の単勝30倍未満。")),
+      isLo ? segCardLo("荒れる判定なら", p["荒れる判定の場合"], isAre, true) : segCard("荒れる判定なら", p["荒れる判定の場合"], isAre),
+      isLo ? segCardLo("堅い判定なら", p["堅い判定の場合"], isKata, false) : segCard("堅い判定なら", p["堅い判定の場合"], isKata),
+      h("small", { class: "note" }, isLo
+        ? "L・OP版：荒れるは①→②→③の順に優先、堅いは③と⑤。④は参考。点数はL・OP用の配点（62項目）。⑤は点数1位なら見送り。荒れる判定は10番人気の単勝30倍未満。"
+        : "買うのは、軸馬の点数が全馬の2〜6位のときだけ。荒れる判定は10番人気の単勝30倍未満。")),
     h("div", { class: "card" },
       h("h2", {}, "全馬の点数"),
-      h("p", { class: "sub" }, "点数のカッコは全馬の中の順位。上がりは近3走の上がり順位（レース内）。重賞僅差は重賞で0.5秒差以内だった回数。人気は表示中の単勝オッズの順（馬選びには使っていません）。"),
+      h("p", { class: "sub" }, (isLo ? "L・OP用の配点の点数。" : "") + "点数のカッコは全馬の中の順位。上がりは近3走の上がり順位（レース内）。重賞僅差は重賞で0.5秒差以内だった回数。人気は表示中の単勝オッズの順（馬選びには使っていません）。"),
       h("div", { class: "tablewrap" },
         h("table", {},
           h("thead", {}, h("tr", {}, h("th", {}, "馬番"), h("th", { class: "l" }, "馬名"), h("th", {}, "上がり"),
