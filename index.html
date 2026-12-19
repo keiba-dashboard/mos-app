@@ -95,7 +95,7 @@ small.note{display:block;color:var(--sub);font-size:12px;margin-top:6px}
 </head>
 <body>
 <header>
-  <h1>Mos <small style="font-size:12px;font-weight:600;opacity:.75">6版</small></h1>
+  <h1>Mos <small style="font-size:12px;font-weight:600;opacity:.75">8版</small></h1>
 </header>
 <main id="app"></main>
 <nav id="tabs" class="hidden">
@@ -416,6 +416,30 @@ async function registerPdf(r, spoId) {
 }
 
 // ---------- スポナビ ----------
+// 一覧の「5日（土）」を YYYY-MM-DD に
+function dayDate(y, m, label) {
+  const d = /(\d{1,2})日/.exec(label || "");
+  return d ? y + "-" + String(m).padStart(2, "0") + "-" + d[1].padStart(2, "0") : "";
+}
+function postKey(r) { const p = r.st && r.st.post; return p ? p.padStart(5, "0") : ""; }
+// 一覧に出す登録状況
+function listTag(s) {
+  if (!s) return "";
+  if (s.keep === "done" || (s.mode === "result" && s.stage >= 4)) return "結果取り込み済み" + (s.hit ? "　" + s.hit.label : "");
+  if (s.keep === "pending" || s.mode === "result") return "結果を取り込み中";
+  if (s.stage < 4 || !s.built) return "集計の途中";
+  if (s.keep === "waiting") return "採点済み・結果待ち（自動でもう一度試します）";
+  return "採点済み" + (s.waku_missing > 0 ? "（枠順前の暫定）" : "");
+}
+// 一覧から開く。登録済みのレースは採点し直さずに開く（採点は1回で決まる。取消は再採点ボタンで）。8版
+function openFromList(r) {
+  const s = r.st;
+  if (!s) return registerSpo(r.spo_id);
+  if (s.stage < 4 || !s.built) return runSteps(s.race_id, r.title);
+  if (s.mode === "entries" && !s.keep && s.waku_missing > 0 &&
+      confirm("枠順が入る前の暫定の採点です。出馬表を取り直して登録し直しますか？（点数が変わります）\nキャンセルなら今の採点を開きます。")) return registerSpo(r.spo_id);
+  return viewResult(s.race_id);
+}
 async function viewMonth(y, m) {
   const my = ++NAV;
   setTab("list");
@@ -429,18 +453,32 @@ async function viewMonth(y, m) {
     if (my !== NAV) return;
     if (!j.error) MONTH_CACHE[ck] = j;
   }
+  // 登録状況（DBを見るだけ。スポナビには取りに行かない）。毎回取り直す。8版
+  const st = {};
+  try {
+    const s = await api("list_status", { spo_ids: (j.races || []).map((r) => r.spo_id) });
+    for (const x of s.races || []) st[String(x.race_id).slice(2)] = x;
+  } catch (_) {}
+  if (my !== NAV) return;
   const prev = m === 1 ? [y - 1, 12] : [y, m - 1];
   const next = m === 12 ? [y + 1, 1] : [y, m + 1];
+  // 新しい日付が上。同じ日の中はR番号の大きい順、同じRなら発走の遅い順（発走時刻は登録済みのレースだけ分かる）
+  const all = (j.races || []).map((r, i) => ({ ...r, i, date: dayDate(y, m, r.day), st: st[r.spo_id] || null }));
+  all.sort((a, b) => b.date.localeCompare(a.date) || (b.rno - a.rno) || postKey(b).localeCompare(postKey(a)) || (b.i - a.i));
   let showAll = false;
   const listBox = h("div", { class: "list" });
   const render = () => {
-    const races = (j.races || []).filter((r) => showAll || ["GI", "GII", "GIII", "L", "OP"].includes(r.grade));
+    const races = all.filter((r) => showAll || ["GI", "GII", "GIII", "L", "OP"].includes(r.grade) || r.st);
     const kids = [];
     let day = "";
     for (const r of races) {
-      if (r.day !== day) { day = r.day; kids.push(h("div", { class: "day" }, day)); }
-      kids.push(h("button", { onclick: () => registerSpo(r.spo_id) },
-        gradeChip(r.grade), r.title, h("small", { class: "note" }, r.kaisai + " " + r.rno + "R　" + r.status)));
+      if (r.date !== day) { day = r.date; kids.push(h("div", { class: "day" }, Number(m) + "月" + r.day)); }
+      const tag = listTag(r.st);
+      kids.push(h("button", { onclick: () => openFromList(r) },
+        r.st && r.st.hit ? h("span", { class: "hit hit-" + r.st.hit.kind, style: "font-size:12px;padding:1px 8px;margin-right:6px" }, r.st.hit.kind === "hit" ? "的中" : r.st.hit.kind === "miss" ? "不的中" : "見送り") : null,
+        gradeChip(r.grade), r.title,
+        h("small", { class: "note" }, r.kaisai + " " + r.rno + "R" + (r.st && r.st.post ? " " + r.st.post + "発走" : "") + "　" + r.status),
+        tag ? h("small", { class: "note", style: "margin-top:2px;color:var(--ink)" }, tag) : null));
     }
     if (!kids.length) kids.push(h("p", { class: "sub" }, "この月の重賞・L・OPはまだ載っていません。"));
     listBox.replaceChildren(...kids);
@@ -448,7 +486,29 @@ async function viewMonth(y, m) {
   render();
   const toggle = h("button", { class: "btn ghost" }, "それ以外も表示");
   toggle.addEventListener("click", () => { showAll = !showAll; toggle.textContent = showAll ? "重賞・L・OPだけにする" : "それ以外も表示"; render(); });
+
+  // 結果のまとめて取り込み（7版の履歴の画面から移した）。日付は一覧に出ている登録済みの日から選ぶ
+  const today = todayJST();
+  const days = [];
+  for (const r of all) {
+    if (!r.st || !r.st.built || r.date > today) continue;
+    let d = days.find((x) => x.date === r.date);
+    if (!d) { d = { date: r.date, label: Number(m) + "月" + r.day, wait: 0, done: 0 }; days.push(d); }
+    // 結果待ち＝採点済み（レース前）か、結果の取り込みを試している途中。集計の途中のレースは数えない（まとめて取り込みの対象外）
+    if (r.st.keep === "done" || (r.st.mode === "result" && r.st.stage >= 4)) d.done++;
+    else if (r.st.keep === "pending" || r.st.keep === "waiting" || (r.st.mode === "entries" && r.st.stage >= 4)) d.wait++;
+  }
+  const daySel = h("select", {}, days.map((d) => h("option", { value: d.date }, d.label + "　" + (d.wait ? "結果待ち " + d.wait + "レース" : d.done ? "取り込み済み" : "集計の途中のレースだけ"))));
+  const firstWait = days.find((d) => d.wait);
+  if (firstWait) daySel.value = firstWait.date;
+  const bulkCard = h("div", { class: "card" },
+    h("h2", {}, "結果の取り込み"),
+    days.length
+      ? [daySel, h("button", { class: "btn", onclick: () => bulkResults(daySel.value, [y, m]) }, "この日の結果をまとめて取り込む")]
+      : h("p", { class: "sub" }, "この月の一覧には、結果を取り込める登録済みのレースがありません。"),
+    h("small", { class: "note" }, "登録したレースは、発走の20分後から10分ごとに自動でも取り込みます。点数・判定・軸はレース前のままです。"));
   show(
+    bulkCard,
     h("div", { class: "card" },
       h("div", { class: "row" },
         h("button", { class: "btn ghost arrow", onclick: () => viewMonth(prev[0], prev[1]) }, "◀"),
@@ -478,6 +538,7 @@ const STEP_TEXT = [
   [/^pending: prev (\d+)/, "前走のレース結果を集めています（残り$1件）"],
   [/^retry: prev (\d+)/, "取れなかった前走$1件を取り直しています"],
   [/^pending: result page|^retry: result page/, "レース結果のページを取っています"],
+  [/^done: result saved/, "結果を入れました（点数・判定はレース前のまま）"],
   [/^done/, "採点の準備ができました"],
 ];
 function stepText(s) {
@@ -510,8 +571,9 @@ async function runSteps(raceId, title, notes = []) {
     if (j.error) { head.replaceChildren(msg("warn", j.error)); return; }
     const t = stepText(j.status);
     if (t !== last) { log.append(h("li", {}, t)); last = t; }
-    if (/no rows yet/.test(j.status || "")) { head.replaceChildren(msg("warn", "レース結果がまだ出ていません。時間をおいてやり直してください。")); return; }
+    if (/no rows yet/.test(j.status || "")) { head.replaceChildren(msg("warn", "レース結果がまだ出ていません。発走の20分後から10分ごとに自動でも取り込みます（時間をおいて押し直しても構いません）。")); return; }
     if (/not registered/.test(j.status || "")) { head.replaceChildren(msg("warn", "このレースは登録されていません。")); return; }
+    if (/^error/.test(j.status || "")) { head.replaceChildren(msg("warn", "結果を読み取れませんでした（" + j.status + "）。時間をおいてやり直してください。")); return; }
     if (j.done) return viewResult(raceId, notes);
     await sleep(/^pending/.test(j.status || "") ? 4000 : 2500);
   }
@@ -620,7 +682,14 @@ async function viewResult(raceId, notes = [], flash, wi) {
   const isResult = /result/.test(ck["段階"] || "");
 
   const warns = [];
-  if (ck["取消"] && ck["取消"] !== "なし") warns.push("取消：" + ck["取消"] + "番（外して計算済み）");
+  if (ck["取消"] && ck["取消"] !== "なし") {
+    // 点数表に残っている馬は、外さずに採点したまま結果で取消になった馬（再採点を押さずに結果を入れた場合）
+    const sc = String(ck["取消"]).split(",").map(Number);
+    const inT = sc.filter((n) => tb.some((r) => Number(r.num) === n));
+    const out = sc.filter((n) => !inT.includes(n));
+    if (out.length) warns.push("取消：" + out.join(",") + "番（外して計算済み）");
+    if (inT.length) warns.push("取消：" + inT.join(",") + "番（レース前の採点に入ったまま。結果では取消・返還）");
+  }
   if (ck["オッズ未入力"] > 0) warns.push("オッズが入っていない馬が" + ck["オッズ未入力"] + "頭います");
   if (ck["過去に記録のない騎手"] && ck["過去に記録のない騎手"] !== "なし") warns.push("過去に記録のない騎手：" + ck["過去に記録のない騎手"]);
   if (ck["戦績が取れていない馬"] && ck["戦績が取れていない馬"] !== "なし") warns.push("過去成績が取れていない馬：" + ck["戦績が取れていない馬"]);
@@ -648,6 +717,22 @@ async function viewResult(raceId, notes = [], flash, wi) {
   const scrInp = h("input", { inputmode: "numeric", placeholder: "取消の馬番（例：3,16）" });
   const busy = async (fn) => { const n = NAV; try { await fn(); } catch (e) { if (n === NAV) alert(e.message); } };
   const alive = () => my === NAV;
+  // 再採点（8版）：出馬表・オッズを取り直して、取消を外して組み立て直す。保存はしない
+  const rescoreBtn = h("button", { class: "btn" }, "再採点（取消を外して採点し直す）");
+  rescoreBtn.addEventListener("click", () => busy(async () => {
+    if (!confirm("スポナビの出馬表とオッズを取り直して、取消の馬を外して採点し直します。よろしいですか？")) return;
+    rescoreBtn.disabled = true;
+    rescoreBtn.replaceChildren(h("span", { class: "spin" }), "再採点しています…");
+    let r;
+    try { r = await api("rescore", { race_id: raceId }); }
+    finally { if (alive()) { rescoreBtn.disabled = false; rescoreBtn.textContent = "再採点（取消を外して採点し直す）"; } }
+    if (r.error) throw new Error(r.error);
+    const sc = r.scratch || [], nw = r.new_scratch || [];
+    const parts = [sc.length ? "取消 " + sc.join("、") + "番を外しました" + (nw.length && nw.length < sc.length ? "（新しく " + nw.join("、") + "番）" : "") : "取消の馬はいませんでした",
+      r.odds_updated ? "オッズは" + fmtTime(r.updated) : "オッズはまだ出ていないため前のまま"];
+    const notes = (r.doubt || []).map((d) => "要確認：" + d.num + "番（" + d.why + "）。取消なら下の「取消を手で入れる」で入れてください。");
+    if (alive()) viewResult(raceId, notes, "再採点しました。" + parts.join("／"));
+  }));
 
   show(
     flash ? msg("ok", flash) : null,
@@ -687,12 +772,22 @@ async function viewResult(raceId, notes = [], flash, wi) {
       wi ? h("button", { class: "btn ghost", onclick: () => viewResult(raceId) }, "元に戻す") : null,
       h("small", { class: "note" }, "結果を取り込んだレースは、馬場を変えた場合の点数と買い目をその場で出すだけで、保存しません（記録も的中の判定も変わりません）。オッズ・取消の試算はできません。")) :
     h("div", { class: "card" },
-      h("h2", {}, "更新する"),
+      h("h2", {}, "レース前"),
+      rescoreBtn,
+      h("small", { class: "note" }, "取消が出たときに押します。スポナビの出馬表とオッズを取り直し、取消の馬（馬体重「-(-)」でオッズ「****」）を外して、頭数・判定・点数順位・軸・買い目を出し直します。過去成績は取り直しません。記録はしないので、よければ下の「今の内容を記録する」を押してください。"),
+      h("button", { class: "btn ghost", onclick: () => busy(async () => {
+        await api("save", { race_id: raceId, label: "アプリ " + new Date().toLocaleString("ja-JP") });
+        if (alive()) viewResult(raceId, [], "今の内容を記録しました");
+      }) }, "今の内容を記録する"),
+      h("h2", { style: "margin-top:18px" }, "レース後"),
       h("button", { class: "btn", onclick: () => busy(async () => {
-        const r = await api("odds_spo", { race_id: raceId });
+        if (!confirm("レース後の結果を取り込みます（点数・判定はレース前のまま）。よろしいですか？")) return;
+        const r = await api("add_result", { race_id: raceId });
         if (r.error) throw new Error(r.error);
-        if (alive()) viewResult(raceId, [], "スポナビのオッズにしました（" + (r.updated || "").replace("T", " ").slice(0, 16) + " 時点）");
-      }) }, "スポナビの最新オッズにする"),
+        if (alive()) runSteps(raceId, p["レース"]);
+      }) }, "結果を取り込む"),
+      h("small", { class: "note" }, "発走の20分後から10分ごとに自動でも取り込みます。"),
+      h("h3", { style: "margin-top:18px" }, "手で直すとき（再採点で直らないときだけ）"),
       h("div", { class: "row" }, babaSel, h("button", { class: "btn ghost", onclick: () => busy(async () => {
         const r = await api("update", { race_id: raceId, baba: babaSel.value });
         if (r.error) throw new Error(r.error);
@@ -704,19 +799,54 @@ async function viewResult(raceId, notes = [], flash, wi) {
         const r = await api("update", { race_id: raceId, scratch: nums });
         if (r.error) throw new Error(r.error);
         if (alive()) viewResult(raceId, [], "取消（" + nums.join("、") + "番）を入れました");
-      }) }, "取消を反映")),
-      h("button", { class: "btn ghost", onclick: () => busy(async () => {
-        await api("save", { race_id: raceId, label: "アプリ " + new Date().toLocaleString("ja-JP") });
-        if (alive()) viewResult(raceId, [], "今の内容を記録しました");
-      }) }, "今の内容を記録する"),
-      h("button", { class: "btn ghost", onclick: () => busy(async () => {
-        if (!confirm("レース後の結果を取り込みます。よろしいですか？")) return;
-        const r = await api("add_result", { race_id: raceId });
-        if (r.error) throw new Error(r.error);
-        if (alive()) runSteps(raceId, p["レース"]);
-      }) }, "レース後：結果を取り込む"),
-      h("small", { class: "note" }, "オッズ・馬場・取消の更新はレース前だけ。結果を取り込んだ後は変えられません。"))
+      }) }, "取消を手で入れる")),
+      h("small", { class: "note" }, "再採点・馬場・取消の変更はレース前だけ。結果を取り込んだ後は点数は変わりません。"))
   );
+}
+
+// ---------- この日の結果をまとめて取り込む（7版・2026-12-19。8版でレース一覧へ移した） ----------
+// 登録（出馬表）から採点したレースは、結果を入れても点数・判定・軸はレース前のまま。
+function todayJST() { return new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10); }
+function bulkLabel(r) {
+  return r.status === "done" ? "結果を入れました" + (r.hit ? "（" + r.hit.label + "）" : "")
+    : r.status === "pending" ? "取り込み中…"
+    : r.status === "waiting" ? "結果がまだ出ていません（自動でもう一度試します）"
+    : (r.status || "");
+}
+async function bulkResults(date, back) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date || "")) { alert("日付を選んでください"); return; }
+  if (!confirm(date + " の登録済みレースの結果をまとめて取り込みます（点数・判定はレース前のまま）。よろしいですか？")) return;
+  const my = ++NAV;
+  setTab("list");
+  const backBtn = h("button", { class: "btn ghost", onclick: () => (back ? viewMonth(back[0], back[1]) : viewMonth()) }, "レース一覧に戻る");
+  const head = h("p", {}, h("span", { class: "spin" }), "結果を取りに行っています…");
+  const list = h("div", { class: "list" });
+  show(h("div", { class: "card" }, h("h2", {}, date + " の結果の取り込み"), head, list,
+    h("small", { class: "note" }, "1分ほどかかります。この画面のままお待ちください。"), backBtn));
+  let q;
+  try { q = await api("add_results_date", { date }); }
+  catch (e) { if (my === NAV) head.replaceChildren(msg("warn", e.message)); return; }
+  if (my !== NAV) return;
+  if (q.error) { head.replaceChildren(msg("warn", q.error)); return; }
+  const none = !q.queued || !q.queued.length;
+  let last = null;
+  for (let i = 0; i < 40; i++) {
+    if (!none) await sleep(i === 0 ? 3000 : 4000);
+    if (my !== NAV) return;
+    let j;
+    try { j = await api("step_results_date", { date }); } catch (e) { continue; }
+    if (my !== NAV) return;
+    if (j.error) { head.replaceChildren(msg("warn", j.error)); return; }
+    last = j;
+    list.replaceChildren(...(j.races || []).map((r) => h("button", { onclick: () => viewResult(r.race_id) },
+      (r.title || r.race_id), h("small", { class: "note" }, bulkLabel(r)))));
+    if (j.done || none) break;
+  }
+  HIST_CACHE = null;
+  if (none) { head.replaceChildren(msg("ok", (last && last.races && last.races.length) ? "この日の結果はもう入っています。レースを押すと結果と的中が出ます。" : "この日の、結果待ちの登録済みレースはありません。")); return; }
+  head.replaceChildren(last && last.done
+    ? msg("ok", "取り込みが終わりました。点数・判定はレース前のままです。レースを押すと結果と的中が出ます。")
+    : msg("warn", "まだ終わっていないレースがあります。少しおいて、もう一度押してください。"));
 }
 
 // ---------- 履歴 ----------
@@ -728,6 +858,7 @@ async function viewHistory() {
       r.hit ? h("span", { class: "hit hit-" + r.hit.kind, style: "font-size:12px;padding:1px 8px;margin-right:6px" }, r.hit.kind === "hit" ? "的中" : r.hit.kind === "miss" ? "不的中" : "見送り") : null,
       (r.date || "") + "　" + (r.title || r.race_id),
       h("small", { class: "note" }, (r.mode === "result" ? "結果取り込み済み" : "レース前") + (r.stage < 4 ? "・集計の途中" : "") + (r.saved ? "　記録：" + r.saved : "") + (r.hit ? "　" + r.hit.label : ""))));
+    // 結果のまとめて取り込みは「レース一覧」に移した（8版）
     show(h("div", { class: "card" }, h("h2", {}, "履歴"),
       updating ? h("p", { class: "sub" }, h("span", { class: "spin" }), "最新に更新しています…") : null,
       h("div", { class: "list" }, items.length ? items : h("p", { class: "sub" }, updating ? "" : "まだありません。"))));
