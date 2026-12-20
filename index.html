@@ -95,7 +95,7 @@ small.note{display:block;color:var(--sub);font-size:12px;margin-top:6px}
 </head>
 <body>
 <header>
-  <h1>Mos <small style="font-size:12px;font-weight:600;opacity:.75">8版</small></h1>
+  <h1>Mos <small style="font-size:12px;font-weight:600;opacity:.75">9版</small></h1>
 </header>
 <main id="app"></main>
 <nav id="tabs" class="hidden">
@@ -619,6 +619,8 @@ function segCard(title, seg, on) {
 const LO_TIERS_ARE = ["①5〜7位ボックス", "②4〜7位ボックス", "③7位軸→4〜6位"];
 const LO_T5 = "⑤単勝 前走の内容×持ち時計順位";
 const LO_T4 = "④参考 単勝4〜7位";
+// ⑥単勝（9版・2026-12-20）：点数4〜6位で、同じ芝ダ・距離を走ったことがあり3着内が一度もない馬。荒れる／堅いに関係なく出す。1頭100円ずつ
+const LO_T6 = "⑥単勝 同じ芝ダ距離で3着内なし×点数4〜6位";
 function loLines(b) {
   const uk = Object.keys(b).find((k) => k.startsWith("馬連"));
   const wk = Object.keys(b).find((k) => k.startsWith("ワイド"));
@@ -642,6 +644,11 @@ function buyBoxLo(label, seg, isAre) {
     out.push(h("div", { class: "buy" + (/^単勝/.test(buy) ? "" : " skip") }, h("p", { class: "t" }, label + "：⑤単勝（前走の内容×持ち時計順位）"),
       h("p", { class: "l" }, buy || "—")));
   }
+  if (seg[LO_T6]) {
+    const t6 = seg[LO_T6], buy6 = t6["買い目"] || "";
+    out.push(h("div", { class: "buy" + (/^単勝/.test(buy6) ? "" : " skip") }, h("p", { class: "t" }, label + "：⑥単勝（同じ芝ダ距離で3着内なし×点数4〜6位）"),
+      h("p", { class: "l" }, buy6 || "—")));
+  }
   if (seg[LO_T4]) out.push(h("p", { class: "lo-ref" }, "④参考 単勝4〜7位：" + seg[LO_T4]));
   return out;
 }
@@ -657,6 +664,10 @@ function segCardLo(title, seg, on, isAre) {
   if (!isAre && seg[LO_T5]) {
     const t5 = seg[LO_T5];
     rows.push(h("dt", {}, "⑤"), h("dd", {}, [h("div", { style: "font-weight:700" }, t5["買い目"] || "—"), h("small", { class: "note", style: "margin:2px 0 0" }, "軸 " + (t5["軸"] || "—") + (t5["着順"] ? "　着順 " + t5["着順"] : ""))]));
+  }
+  if (seg[LO_T6]) {
+    const t6 = seg[LO_T6];
+    rows.push(h("dt", {}, "⑥"), h("dd", {}, [h("div", { style: "font-weight:700" }, t6["買い目"] || "—"), t6["馬"] ? h("small", { class: "note", style: "margin:2px 0 0" }, t6["馬"] + (t6["着順"] ? "　着順 " + t6["着順"] : "")) : null]));
   }
   if (seg[LO_T4]) rows.push(h("dt", {}, "④参考"), h("dd", {}, seg[LO_T4]));
   return h("div", { class: "seg" + (on ? " on" : "") },
@@ -756,7 +767,7 @@ async function viewResult(raceId, notes = [], flash, wi) {
       isLo ? segCardLo("荒れる判定なら", p["荒れる判定の場合"], isAre, true) : segCard("荒れる判定なら", p["荒れる判定の場合"], isAre),
       isLo ? segCardLo("堅い判定なら", p["堅い判定の場合"], isKata, false) : segCard("堅い判定なら", p["堅い判定の場合"], isKata),
       h("small", { class: "note" }, isLo
-        ? "L・OP版：荒れるは①→②→③の順に優先、堅いは③と⑤。④は参考。点数はL・OP用の配点（62項目）。⑤は点数1位なら見送り。荒れる判定は10番人気の単勝30倍未満。"
+        ? "L・OP版：荒れるは①→②→③の順に優先、堅いは③と⑤。④は参考。点数はL・OP用の配点（62項目）。⑤は点数1位なら見送り。⑥は荒れる・堅いどちらでも買う（点数4〜6位で同じ芝ダ距離の3着内がない馬の単勝、1頭100円ずつ）。荒れる判定は10番人気の単勝30倍未満。"
         : "買うのは、軸馬の点数が全馬の2〜6位のときだけ。荒れる判定は10番人気の単勝30倍未満。")),
     h("div", { class: "card" },
       h("h2", {}, "全馬の点数"),
