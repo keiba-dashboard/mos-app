@@ -90,17 +90,27 @@ small.note{display:block;color:var(--sub);font-size:12px;margin-top:6px}
 .hit{display:inline-block;font-weight:800;border-radius:8px;padding:4px 10px;margin:0 0 6px}
 .hit.hit-hit{background:var(--ok);color:var(--card)}
 .hit.hit-miss{background:var(--warn-bg);color:var(--warn)}
+.ih{display:flex;align-items:baseline;gap:8px;margin:0 0 6px}
+.ih b{font-size:17px}
+.ih span{color:var(--sub);font-size:14px}
+.lv{display:inline-block;font-size:12px;font-weight:700;border-radius:6px;padding:2px 8px;background:var(--chip);color:var(--sub);white-space:nowrap}
+.lv.are{background:var(--gold);color:#fff}
+.hs{margin:6px 0 0;font-size:14px}
+.hs div{display:flex;gap:8px;padding:3px 0}
+.hs .n{font-weight:700;min-width:1.6em;text-align:right}
+.hs .o{margin-left:auto;color:var(--sub);white-space:nowrap}
 .hit.hit-skip{background:var(--chip);color:var(--sub)}
 </style>
 </head>
 <body>
 <header>
-  <h1>Mos <small style="font-size:12px;font-weight:600;opacity:.75">9版</small></h1>
+  <h1>Mos <small style="font-size:12px;font-weight:600;opacity:.75">10版</small></h1>
 </header>
 <main id="app"></main>
 <nav id="tabs" class="hidden">
   <button data-tab="pdf"><svg viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h4"/></svg>PDF読込</button>
-  <button data-tab="list"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>レース一覧</button>
+  <button data-tab="list"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>重賞・OP</button>
+  <button data-tab="ichi"><svg viewBox="0 0 24 24"><path d="M4 20V9l4-3v14M11 20V4h9v16M4 20h16"/><path d="M14 8h3M14 12h3M14 16h3"/></svg>1勝</button>
   <button data-tab="hist"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>履歴</button>
 </nav>
 
@@ -212,6 +222,7 @@ if (typeof module !== "undefined") module.exports = { parseJraItems };
 <script>
 "use strict";
 const API = "https://maoseixjuavijzsegpty.supabase.co/functions/v1/mos-api";
+const API_ICHI = "https://maoseixjuavijzsegpty.supabase.co/functions/v1/mos-ichi"; // 1勝タブ用（10版）
 const PDFJS = "https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/";
 const app = document.getElementById("app");
 let KEY = "";
@@ -259,10 +270,10 @@ function popRanks(rows) {
   return m;
 }
 
-async function api(action, body = {}) {
+async function api(action, body = {}, url = API) {
   let r;
   try {
-    r = await fetch(API, { method: "POST", headers: { "content-type": "application/json", "x-mos-key": KEY }, body: JSON.stringify({ action, ...body }) });
+    r = await fetch(url, { method: "POST", headers: { "content-type": "application/json", "x-mos-key": KEY }, body: JSON.stringify({ action, ...body }) });
   } catch (e) {
     throw new Error("通信できませんでした。電波を確かめてください。");
   }
@@ -321,7 +332,7 @@ function viewHome() {
       h("button", { class: "btn", onclick: () => file.click() }, "PDFを選ぶ"), file),
     h("div", { class: "card" },
       h("h3", {}, "使い方のメモ"),
-      h("p", { class: "sub" }, "採点には1レース1〜2分かかります（全馬の過去成績を集めるため）。オッズが入るまでは「荒れる判定なら」「堅い判定なら」の両方を出します。スポナビから選ぶときは下の「レース一覧」から。"),
+      h("p", { class: "sub" }, "採点には1レース1〜2分かかります（全馬の過去成績を集めるため）。オッズが入るまでは「荒れる判定なら」「堅い判定なら」の両方を出します。スポナビから選ぶときは下の「重賞・OP」から。"),
       h("button", { class: "btn ghost", onclick: logout }, "合言葉を入れ直す"))
   );
 }
@@ -829,7 +840,7 @@ async function bulkResults(date, back) {
   if (!confirm(date + " の登録済みレースの結果をまとめて取り込みます（点数・判定はレース前のまま）。よろしいですか？")) return;
   const my = ++NAV;
   setTab("list");
-  const backBtn = h("button", { class: "btn ghost", onclick: () => (back ? viewMonth(back[0], back[1]) : viewMonth()) }, "レース一覧に戻る");
+  const backBtn = h("button", { class: "btn ghost", onclick: () => (back ? viewMonth(back[0], back[1]) : viewMonth()) }, "一覧に戻る");
   const head = h("p", {}, h("span", { class: "spin" }), "結果を取りに行っています…");
   const list = h("div", { class: "list" });
   show(h("div", { class: "card" }, h("h2", {}, date + " の結果の取り込み"), head, list,
@@ -883,11 +894,124 @@ async function viewHistory() {
   render(HIST_CACHE, false);
 }
 
+// ---------- 1勝クラス（10版・2026-12-27） ----------
+// 朝に自動で採点しておき、開いたときに最新のオッズを読んで判定する。荒れるレースだけ単勝の買い目を出す。
+const ichiApi = (action, body) => api(action, body, API_ICHI);
+const yen = (n) => Number(n || 0).toLocaleString("ja-JP") + "円";
+const roi = (x) => (x && x.cost > 0 ? Math.round(x.ret / x.cost * 100) + "%" : "—");
+function dateLabel(d) {
+  const t = new Date(d + "T00:00:00Z");
+  return (t.getUTCMonth() + 1) + "月" + t.getUTCDate() + "日（" + "日月火水木金土"[t.getUTCDay()] + "）";
+}
+function ichiTitle(r) {
+  return r.course + r.rno + "R　" + (/^サラ系/.test(r.title || "") ? "1勝クラス" : (r.title || "").replace(/ステークス$/, "S"));
+}
+function ichiHorses(sel) {
+  return h("div", { class: "hs" }, (sel || []).map((x) => h("div", {},
+    h("span", { class: "n" }, x.num), h("span", {}, x.name), h("span", { class: "o" }, x.pop + "番人気 " + fmtOdds(x.odds) + "倍"))));
+}
+function ichiCard(r) {
+  const p = r.pick;
+  const are = !!(p && p.are);
+  const lv = r.stage === "done" || r.stage === "ready"
+    ? (p ? p.lvl : r.started ? "発走後" : "判定待ち")
+    : "準備中";
+  const head = [
+    h("div", { class: "ih" }, h("b", {}, ichiTitle(r)), h("span", { class: "lv" + (are ? " are" : ""), style: "margin-left:auto" }, lv)),
+    h("p", { class: "sub", style: "margin:0 0 6px" }, (r.post || "").replace(/^0/, "") + "発走　" + r.surf + "　" + (r.baba_note ? "馬場未発表" : r.baba || "")),
+  ];
+  const kids = [...head];
+  if (r.stage === "done") {
+    const t = r.settled && r.settled.tan;
+    if (are && t && t.cost > 0) {
+      kids.push(h("span", { class: "hit hit-" + (t.ret > 0 ? "hit" : "miss") }, t.ret > 0 ? "的中　" + yen(t.ret) : "不的中"));
+      kids.push(h("p", { class: "sub", style: "margin:0" }, p.buy + (r.shown ? "" : "（確定オッズでの判定）")));
+    } else kids.push(h("p", { class: "sub", style: "margin:0" }, p ? p.buy : "見送り"));
+    kids.push(h("p", { style: "margin:6px 0 0;font-size:14px" }, r.top || ""));
+  } else if (r.stage !== "ready") {
+    kids.push(h("p", { class: "sub", style: "margin:0" }, "各馬の戦績を集めて採点しています。終わりしだい出ます。"));
+  } else if (!p) {
+    kids.push(h("p", { class: "sub", style: "margin:0" }, r.started ? "発走しました。結果は自動で入ります。" : "オッズを読めていません。「最新のオッズで更新」を押してください。"));
+  } else if (are) {
+    const has = (p.sel || []).length > 0;
+    kids.push(h("div", { class: "buy" + (has ? "" : " skip"), style: "margin:6px 0 0" },
+      h("p", { class: "t" }, has ? "買い目（各100円）" : "買い目なし"), h("p", { class: "l" }, p.buy), has ? ichiHorses(p.sel) : null));
+    if (r.started) kids.push(h("p", { class: "sub", style: "margin:6px 0 0" }, "発走しました。結果は自動で入ります。"));
+  } else if (p.lvl === "オッズ待ち") {
+    kids.push(h("p", { class: "sub", style: "margin:0" }, "オッズがまだ出ていません。"));
+  } else kids.push(h("p", { class: "sub", style: "margin:0" }, "見送り"));
+  if (r.odds_time && r.stage === "ready") kids.push(h("small", { class: "note" }, "オッズ " + String(r.odds_time).slice(11, 16) + " 時点　10番人気 " + (p && p.o10 != null ? fmtOdds(p.o10) + "倍" : "なし")));
+  const open = r.stage === "ready" || r.stage === "done";
+  return h("div", { class: "card", style: open ? "cursor:pointer" : "", onclick: open && !r._detail ? () => viewIchiRace(r) : null }, kids);
+}
+async function viewIchi(date, quiet) {
+  const my = ++NAV;
+  setTab("ichi");
+  if (!quiet) show(h("div", { class: "card" }, h("p", {}, h("span", { class: "spin" }), "最新のオッズを読んで判定しています…")));
+  let j;
+  try { j = await ichiApi("day", date ? { date } : {}); }
+  catch (e) { if (my !== NAV) return; return show(h("div", { class: "card" }, msg("warn", e.message), h("button", { class: "btn", onclick: () => viewIchi(date) }, "もう一度"))); }
+  if (my !== NAV) return;
+  if (j.error) return show(h("div", { class: "card" }, msg("warn", j.error), h("button", { class: "btn", onclick: () => viewIchi(date) }, "もう一度")));
+  const isToday = j.date === j.today;
+  const races = (j.races || []).map((r) => ({ ...r, _date: isToday ? undefined : j.date }));
+  const live = races.filter((r) => r.stage !== "done" && !r.started);
+  const buy = live.filter((r) => r.pick && r.pick.are);
+  const rest = live.filter((r) => !(r.pick && r.pick.are));
+  const past = races.filter((r) => r.stage === "done" || r.started);
+  const upd = h("button", { class: "btn" }, "最新のオッズで更新");
+  upd.addEventListener("click", () => { upd.disabled = true; upd.textContent = "読んでいます…"; viewIchi(date, true); });
+  const pg = j.pages || {};
+  const waiting = races.some((r) => !["ready", "done"].includes(r.stage));
+  const st = j.stats || {};
+  const line = (label, x) => h("tr", {}, h("td", { class: "l" }, label), h("td", {}, x.n ? x.hit + "/" + x.n : "—"), h("td", {}, roi(x)));
+  show(
+    h("div", { class: "card" },
+      h("div", { class: "row" },
+        h("button", { class: "btn ghost arrow", disabled: !j.prev, onclick: () => viewIchi(j.prev) }, "◀"),
+        h("div", { style: "text-align:center;font-weight:700" }, dateLabel(j.date), h("br"), h("span", { class: "sub", style: "font-weight:400" }, "1勝クラス " + races.length + "レース")),
+        h("button", { class: "btn ghost arrow", disabled: isToday, onclick: () => (j.next && j.next < j.today ? viewIchi(j.next) : viewIchi()) }, "▶")),
+      isToday && waiting ? h("p", { class: "sub", style: "margin:8px 0 0" }, h("span", { class: "spin" }), "採点の準備中　" + (pg.done || 0) + "/" + (pg.all || 0) + "ページ") : null,
+      isToday && live.length ? upd : null,
+      (j.errors || []).map((e) => msg("warn", e)),
+      !races.length ? h("p", { class: "sub", style: "margin:8px 0 0" }, isToday && !j.checked ? "開催のある日は、朝5時半から自動で準備します。" : "この日の1勝クラスはありません。") : null),
+    isToday && live.length ? h("h2", {}, buy.length ? "荒れるレース" : "今は荒れる判定のレースがありません") : null,
+    buy.map(ichiCard),
+    rest.length ? [h("h2", {}, "見送り・判定待ち"), rest.map(ichiCard)] : null,
+    past.length ? [h("h2", {}, isToday ? "発走したレース" : "結果"), past.map(ichiCard)] : null,
+    h("div", { class: "card" }, h("h2", {}, "これまでの成績（試し）"),
+      st.races ? h("table", {}, h("tr", {}, h("th", { class: "l" }, ""), h("th", {}, "的中"), h("th", {}, "回収率")),
+        line("荒れる 単勝（表示した買い目）", st.shown), line("荒れる 単勝（確定オッズで判定）", st.fin), line("荒れる 複勝（記録だけ）", st.fuku), line("堅い 3連複（記録だけ）", st.san))
+        : h("p", { class: "sub" }, "まだ結果がありません。"),
+      h("small", { class: "note" }, "荒れる＝10番人気の単勝が30倍未満。点数の上位3頭のうち、単勝50倍未満の馬を買います。オッズが動くと判定も変わるので、買う直前に更新してください。"))
+  );
+}
+async function viewIchiRace(r) {
+  const my = ++NAV;
+  setTab("ichi");
+  const back = h("button", { class: "btn ghost", onclick: () => viewIchi(r._date) }, "1勝の一覧に戻る");
+  show(h("div", { class: "card" }, h("p", {}, h("span", { class: "spin" }), "読み込んでいます…"), back));
+  let j;
+  try { j = await ichiApi("race", { race_id: r.race_id }); }
+  catch (e) { if (my !== NAV) return; return show(h("div", { class: "card" }, msg("warn", e.message), back)); }
+  if (my !== NAV) return;
+  if (j.error) return show(h("div", { class: "card" }, msg("warn", j.error), back));
+  const on = new Set(((r.pick && r.pick.are && r.pick.sel) || []).map((x) => x.num));
+  const done = r.stage === "done";
+  show(ichiCard({ ...r, _detail: true }), h("div", { class: "card" }, h("h2", {}, "点数の順"),
+    h("div", { class: "tablewrap" }, h("table", {},
+      h("tr", {}, h("th", {}, "順位"), h("th", {}, "馬番"), h("th", { class: "l" }, "馬名"), h("th", {}, "人気"), h("th", {}, "単勝"), done ? h("th", {}, "着順") : null),
+      (j.horses || []).map((x) => h("tr", { class: x.scr ? "scr" : on.has(x.num) ? "axis" : "" },
+        h("td", {}, x.scr ? "—" : x.rk == null ? "—" : x.rk), h("td", {}, x.num), h("td", { class: "l" }, x.name), h("td", {}, x.pop == null ? "—" : x.pop), h("td", {}, fmtOdds(x.odds)), done ? h("td", {}, x.finish || "—") : null)))),
+    h("small", { class: "note" }, "色つきが買い目の馬。")), back);
+}
+
 for (const b of document.querySelectorAll("#tabs button")) {
   b.addEventListener("click", () => {
     const t = b.dataset.tab;
     if (t === "pdf") viewHome();
     else if (t === "list") viewMonth();
+    else if (t === "ichi") viewIchi();
     else viewHistory();
   });
 }
